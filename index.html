@@ -1,0 +1,2810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Bomb Dropping</title>
+<meta name="claude:search" content="A bright cartoon 3D arcade game where you fly a camo biplane over a silly city and drop bombs through number hoops to flatten every building. Tap to shoot enemy planes, steer the falling bombs, dodge tanks, and switch sides to defend the city as a tank. Earns points and bonuses for speed, health and saving drops, with a high-score list. Low-poly, kid-friendly bomber game.">
+<link rel="icon" href="bomb-dropping.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bomb Dropping">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#2f9bff">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #1d1d2b; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #8fd3ff;
+    font-family: "Baloo 2", "Arial Rounded MT Bold", "Comic Sans MS", system-ui, sans-serif;
+    touch-action: none; -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
+  }
+  canvas { display: block; touch-action: none; }
+  .hidden { display: none !important; }
+
+  /* ---------- in-game HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #topbar { position: absolute; top: 10px; left: 10px; right: 70px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill {
+    background: #fff; color: var(--ink); border: 3px solid var(--ink); border-radius: 999px;
+    padding: 2px 14px; font-weight: 800; font-size: clamp(14px, 2.4vw, 20px); line-height: 1.6;
+    box-shadow: 0 3px 0 var(--ink); white-space: nowrap;
+  }
+  .yellow { background: #ffe14d; } .pink { background: #ffcdd2; } .green { background: #c5e8a5; }
+  #dropIcons span { display: inline-block; margin-left: 1px; }
+  #dropIcons span.used { opacity: 0.2; filter: grayscale(1); }
+  #soundBtn {
+    position: absolute; top: 10px; right: 10px; width: 50px; height: 44px; font-size: 22px;
+    border: 3px solid var(--ink); border-radius: 12px; background: #fff; box-shadow: 0 3px 0 var(--ink);
+    pointer-events: auto; cursor: pointer;
+  }
+  #count {
+    position: absolute; top: 64px; left: 50%; transform: translateX(-50%);
+    font-size: clamp(34px, 6vw, 56px); font-weight: 800; color: #fff;
+    -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 0 4px 0 var(--ink);
+  }
+  #pop {
+    position: absolute; top: 38%; left: 50%; transform: translate(-50%, -50%) scale(0);
+    font-size: clamp(36px, 8vw, 72px); font-weight: 800; white-space: nowrap;
+    -webkit-text-stroke: 4px #fff; paint-order: stroke fill; text-shadow: 0 5px 0 rgba(0,0,0,0.35);
+  }
+  #pop.show { animation: pop 1.1s ease-out forwards; }
+  @keyframes pop {
+    0% { transform: translate(-50%, -50%) scale(0.2); opacity: 1; }
+    15% { transform: translate(-50%, -50%) scale(1.25); }
+    30% { transform: translate(-50%, -50%) scale(1); }
+    75% { opacity: 1; }
+    100% { transform: translate(-50%, -90%) scale(1); opacity: 0; }
+  }
+  #hint {
+    position: absolute; bottom: 22px; left: 16px; right: 150px; text-align: center;
+    font-size: clamp(16px, 3vw, 26px); font-weight: 800; color: #fff;
+    -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill;
+  }
+  #dropBtn {
+    position: absolute; right: 18px; bottom: 18px; width: clamp(96px, 16vw, 130px); aspect-ratio: 1;
+    border-radius: 50%; border: 5px solid var(--ink); background: radial-gradient(circle at 40% 35%, #ff7a7a, #e0182d);
+    color: #fff; font: 800 clamp(22px, 3.6vw, 32px) "Baloo 2", "Arial Rounded MT Bold", sans-serif;
+    -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill;
+    box-shadow: 0 7px 0 var(--ink); pointer-events: auto; cursor: pointer;
+  }
+  #dropBtn.ready { animation: throb 0.7s ease-in-out infinite alternate; }
+  #dropBtn.off { background: #b8b8b8; box-shadow: 0 7px 0 #555; border-color: #555; }
+  @keyframes throb { to { transform: scale(1.1); } }
+
+  /* ---------- screens ---------- */
+  .screen {
+    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 16px; box-sizing: border-box;
+  }
+  #titleScreen { background: linear-gradient(rgba(255,255,255,0) 40%, rgba(0,0,0,0.15)); }
+  #logo { margin: 0; font-size: clamp(48px, 12vw, 120px); font-weight: 800; line-height: 1; }
+  #logo span {
+    display: inline-block; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill;
+    text-shadow: 0 7px 0 var(--ink); animation: bob 1.2s ease-in-out infinite;
+  }
+  @keyframes bob { 50% { transform: translateY(-12px) rotate(-4deg); } }
+  .sub { margin: 14px 0 2px; font-size: clamp(20px, 3.6vw, 34px); font-weight: 800; color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+  .sub2 { margin: 0 0 20px; font-size: clamp(15px, 2.4vw, 22px); font-weight: 800; color: #fffbe6; -webkit-text-stroke: 3px #5d4037; paint-order: stroke fill; }
+  .bigbtn {
+    font: 800 clamp(28px, 5vw, 44px) "Baloo 2", "Arial Rounded MT Bold", sans-serif; color: #fff;
+    -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill;
+    padding: 6px 48px; border: 5px solid var(--ink); border-radius: 24px; box-shadow: 0 8px 0 var(--ink);
+    cursor: pointer; animation: throb 0.8s ease-in-out infinite alternate;
+  }
+  .bigbtn.go { background: #18c35a; }
+  .btnrow { display: flex; flex-wrap: wrap; gap: 0 16px; justify-content: center; }
+  .bigbtn.purple { background: #a64dff; }
+  .bigbtn.yellowbtn { background: #ffc400; }
+  .bigbtn.grey { background: #8d99ae; }
+  .endbtns { display: flex; flex-wrap: wrap-reverse; gap: 0 14px; justify-content: center; align-items: flex-end; }
+  .endbtns .bigbtn.small { margin-top: 12px; }
+  .best { margin: 14px 0 0; font-size: clamp(16px, 2.6vw, 24px); font-weight: 800; color: #fff3b0; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+  #hudScore { background: #fff3b0; transition: transform 0.12s; }
+  #hudScore.bump { transform: scale(1.18); }
+  .tally { display: grid; grid-template-columns: auto auto; gap: 1px 14px; justify-content: center; margin: 0 auto 4px;
+           font-weight: 800; color: #5d4037; font-size: clamp(13px, min(2.3vw, 2.9vh), 20px); }
+  .tally span { text-align: left; white-space: nowrap; opacity: 0; animation: rowin 0.3s ease-out forwards; }
+  .tally span.n { text-align: right; color: #12a845; }
+  .tally span.total { border-top: 3px solid var(--ink); color: var(--ink); font-size: 1.15em; padding-top: 2px; margin-top: 2px; }
+  @media (min-width: 700px) and (max-height: 720px) {   /* short wide screens: bonuses in two columns */
+    .tally { grid-template-columns: auto auto auto auto; column-gap: 12px; }
+    .tally span:nth-child(4n+3) { padding-left: 22px; }
+    .tally span.total { grid-column: span 2; }
+    .tally span.total.n { grid-column: span 2; }
+  }
+  @keyframes rowin { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+  .scoreline { margin: 4px 0; font-size: clamp(22px, 4vw, 34px); font-weight: 800; color: var(--ink); }
+  .hsline { margin: 2px 0 6px; font-size: clamp(16px, 2.6vw, 22px); font-weight: 800; color: #c48a00; }
+  .hsline input { font: 800 1em "Baloo 2", "Arial Rounded MT Bold", sans-serif; width: 8.5em; padding: 2px 8px; border: 3px solid var(--ink); border-radius: 10px; text-align: center; color: var(--ink); background: #fff; }
+  .hsnew { animation: throb 0.6s ease-in-out infinite alternate; display: inline-block; margin-right: 10px; }
+  .panel.end { max-height: 94vh; max-height: 94dvh; overflow-y: auto; padding: 14px 28px 22px; box-sizing: border-box; }
+  .panel.end h2 { font-size: clamp(30px, min(7vw, 9vh), 64px); }
+  .panel.end p { margin: 0 0 6px; font-size: clamp(16px, min(3vw, 3.6vh), 28px); }
+  .panel.end .stars { font-size: clamp(24px, 5vh, 36px); margin-bottom: 2px; }
+  .panel.end .scoreline { font-size: clamp(20px, min(4vw, 5vh), 34px); }
+  .panel.end .bigbtn:not(.small) { font-size: clamp(24px, min(5vw, 6.5vh), 44px); }
+  .hstable { margin: 8px auto 4px; border-collapse: collapse; font-weight: 800; font-size: clamp(16px, 2.6vw, 24px); color: #5d4037; }
+  .hstable td { padding: 3px 10px; text-align: left; white-space: nowrap; }
+  .hstable td.n { text-align: right; color: var(--ink); }
+  .hstable tr.me td { background: #fff3b0; }
+  .hstable tr:first-child td { color: #c48a00; }
+  .hsempty { font-size: clamp(16px, 2.6vw, 22px); font-weight: 800; color: #7a6a60; margin: 14px 0; }
+  .help { max-height: 88vh; max-height: 88dvh; display: flex; flex-direction: column; padding: 16px 22px 22px; width: min(720px, 92vw); box-sizing: border-box; }
+  .helpbody { overflow-y: auto; text-align: left; color: #3e2a22; font-size: clamp(15px, 2.3vw, 20px); line-height: 1.35; padding-right: 6px; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+  .helpbody h3 { margin: 12px 0 4px; font-size: clamp(19px, 3vw, 26px); color: var(--ink); }
+  .helpbody ul { margin: 0; padding-left: 22px; }
+  .helpbody li { margin: 3px 0; }
+  .helpbody .keys { font-size: 0.85em; color: #7a6a60; margin: 12px 0 0; }
+  .panel.help h2 { font-size: clamp(30px, 6vw, 54px); flex: none; }
+  .help .bigbtn.small { align-self: center; margin-top: 14px; }
+  .bigbtn.small { margin-top: 22px; font-size: clamp(20px, 3.4vw, 30px); padding: 4px 30px; animation: none; } .bigbtn.blue { background: #2f7bff; } .bigbtn.orange { background: #ff9100; }
+  .shade { background: rgba(0,0,0,0.35); }
+  .panel {
+    background: #fffde7; border: 6px solid var(--ink); border-radius: 30px; padding: 22px 40px 34px;
+    box-shadow: 0 10px 0 var(--ink); max-width: 90vw;
+  }
+  .panel h2 { margin: 0; font-size: clamp(40px, 8vw, 72px); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
+  .panel p { margin: 4px 0 14px; font-size: clamp(18px, 3vw, 28px); font-weight: 800; color: #5d4037; }
+  .stars { font-size: 44px; margin-bottom: 16px; }
+
+  #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.45s;
+          background: radial-gradient(ellipse at center, rgba(255,0,0,0) 40%, rgba(255,0,40,0.65)); }
+  #fade { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+  /* defend mode: drive buttons for your tank */
+  #driveBtns { position: absolute; left: 16px; bottom: 18px; display: flex; gap: 14px; }
+  .drive {
+    width: clamp(78px, 13vw, 108px); aspect-ratio: 1; border-radius: 26px; border: 5px solid var(--ink);
+    background: radial-gradient(circle at 40% 35%, #ffe27a, #ffb300); color: var(--ink);
+    font: 800 clamp(30px, 5vw, 44px) "Baloo 2", "Arial Rounded MT Bold", sans-serif;
+    box-shadow: 0 7px 0 var(--ink); pointer-events: auto; cursor: pointer; touch-action: none;
+  }
+  .drive.held { transform: translateY(4px); box-shadow: 0 3px 0 var(--ink); }
+  body.defend #hint { bottom: clamp(110px, 18vw, 150px); right: 16px; }
+  #err { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; font-size: 22px; background: #fff; }
+</style>
+</head>
+<body>
+
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div class="pill yellow" id="hudLevel">LEVEL 1</div>
+    <div class="pill" id="hudScore">⭐ 0</div>
+    <div class="pill"><span id="dropLabel">DROPS</span> <span id="dropIcons"></span></div>
+    <div class="pill pink" id="hudBombs">BOMBS: 1</div>
+    <div class="pill green" id="hudWeapon">WEAPON: BOMB</div>
+    <div class="pill" id="hudTanks" style="background:#cfe0ff">TANKS: 0</div>
+    <div class="pill" id="hudHearts"></div>
+  </div>
+  <button id="soundBtn" aria-label="Sound on or off">🔊</button>
+  <div id="count"></div>
+  <div id="pop"></div>
+  <div id="hint"></div>
+  <button id="dropBtn">DROP!</button>
+  <div id="driveBtns" class="hidden">
+    <button class="drive" id="driveL" aria-label="Drive left">◀</button>
+    <button class="drive" id="driveR" aria-label="Drive right">▶</button>
+  </div>
+</div>
+
+<div id="titleScreen" class="screen">
+  <h1 id="logo"></h1>
+  <p class="sub">A game designed by Sam</p>
+  <p class="sub2">Fly your biplane over the silly city of Doom Scrolls!</p>
+  <button class="bigbtn go" id="playBtn">PLAY!</button>
+  <div class="btnrow">
+    <button class="bigbtn orange small" id="tankBtn">Be the Tank 🛡️</button>
+    <button class="bigbtn purple small" id="helpBtn">How to Play ❓</button>
+    <button class="bigbtn yellowbtn small" id="scoresBtn">High Scores 🏆</button>
+  </div>
+  <p class="best" id="bestLine"></p>
+</div>
+
+<div id="helpScreen" class="screen shade hidden">
+  <div class="panel help">
+    <h2 style="color:#4fc3ff">How to Play</h2>
+    <div class="helpbody">
+      <h3>✈️ Flying the plane</h3>
+      <ul>
+        <li><b>Drag</b> left or right to steer your biplane.</li>
+        <li><b>Tap</b> enemy planes to shoot them with your pistol. Dodge their red bullets!</li>
+        <li>You have <b>5 hearts</b>. Shoot down 3 enemy planes to win a heart back.</li>
+      </ul>
+      <h3>💣 Dropping bombs</h3>
+      <ul>
+        <li>Over the city, press the big red <b>DROP!</b> button.</li>
+        <li>Now you ride the bombs! <b>Tap or hold</b> where you want them to go.</li>
+        <li>Fly through <b style="color:#12a845">green hoops</b> to get MORE bombs (×2, +3...).
+            Stay away from <b style="color:#e8331a">red hoops</b> — they take bombs away!</li>
+        <li><b style="color:#c48a00">Gold UPGRADE</b> hoops turn bombs into Missiles, then a giant Nuke.
+            <b style="color:#7b1fa2">Purple DOWNGRADE</b> hoops turn them back.</li>
+        <li>After the hoops, steer the <b>circle</b> onto buildings. Red circle = on target!</li>
+      </ul>
+      <h3>🛡️ Watch out for tanks</h3>
+      <ul>
+        <li>Blue tanks shoot your falling bombs. Land bombs on them to bust them!</li>
+        <li>When you run out of drops, the tanks shoot at your plane. Dodge!</li>
+      </ul>
+      <h3>🏆 Winning</h3>
+      <ul>
+        <li>Knock down <b>every building</b> in Doom Scrolls to win the level.</li>
+        <li>Each level has a bigger city, taller buildings, and more tanks and planes.</li>
+      </ul>
+      <h3>⭐ Points</h3>
+      <ul>
+        <li>Knock down buildings (+100), bust tanks (+150) and shoot enemy planes (+75).</li>
+        <li>Knock down lots of buildings with ONE drop for a big <b>COMBO</b> bonus!</li>
+        <li>Win a level to get bonuses for being <b>fast</b>, keeping your <b>hearts</b>,
+            <b>saving drops</b> and good <b>aim</b>.</li>
+        <li>As the tank, pop bombs (+20) and shoot down the bomber (+1000)!</li>
+        <li>Get a top score and type your name on the <b>High Scores</b> list. 🏆</li>
+      </ul>
+      <h3>🔄 Switch sides!</h3>
+      <ul>
+        <li>If the tanks shoot you down, you become the <b>gold tank</b> and defend the city.</li>
+        <li><b>Tap</b> the falling bombs to pop them, or tap the bomber to shoot it.</li>
+        <li>Hold <b>◀ ▶</b> to drive. Keep half the city standing to win and fly to the next level.</li>
+        <li>Want to be the tank right away? Press <b>Be the Tank</b> on the main menu.</li>
+      </ul>
+      <p class="keys">On a computer: arrow keys steer, Space drops bombs, X shoots.</p>
+    </div>
+    <button class="bigbtn go small" id="helpClose">Got it! 👍</button>
+  </div>
+</div>
+
+<div id="scoresScreen" class="screen shade hidden">
+  <div class="panel help">
+    <h2 style="color:#ffc400">High Scores</h2>
+    <div class="helpbody" id="scoresList"></div>
+    <button class="bigbtn go small" id="scoresClose">Back 👍</button>
+  </div>
+</div>
+
+<div id="winScreen" class="screen shade hidden">
+  <div class="panel end">
+    <h2 style="color:#ffe14d" id="winTitle">YOU WIN!</h2>
+    <p id="winText">Doom Scrolls is all flat!</p>
+    <div class="stars" id="winStars">⭐⭐⭐</div>
+    <div class="tally" id="winTally"></div>
+    <div class="scoreline" id="winScore"></div>
+    <div class="hsline" id="winHS"></div>
+    <div class="endbtns">
+      <button class="bigbtn grey small" id="winMenu">🏠 Menu</button>
+      <button class="bigbtn blue" id="nextBtn">Next Level ▶</button>
+    </div>
+  </div>
+</div>
+
+<div id="loseScreen" class="screen shade hidden">
+  <div class="panel end">
+    <h2 style="color:#ff5252" id="loseTitle">Out of bombs!</h2>
+    <p id="loseText">Some buildings are still standing...</p>
+    <div class="scoreline" id="loseScore"></div>
+    <div class="hsline" id="loseHS"></div>
+    <div class="endbtns">
+      <button class="bigbtn grey small" id="loseMenu">🏠 Menu</button>
+      <button class="bigbtn orange" id="retryBtn">Try Again</button>
+    </div>
+  </div>
+</div>
+
+<div id="hurt"></div>
+<div id="fade"></div>
+<div id="err" class="hidden">Oops! The 3D part of the game didn't load.<br>Make sure three.min.js is in the same folder as index.html, or connect to the internet and refresh.</div>
+
+<!-- The 3D library. Uses the copy in this folder; if it's missing, tries the internet. -->
+<script src="three.min.js"></script>
+<script>window.THREE || document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"><\/script>');</script>
+
+<script>
+/* =====================================================================
+   BOMB DROPPING  —  a game designed by Sam
+   ---------------------------------------------------------------------
+   Version 2: 3D!
+   • Fly the camo biplane in first person (you're the pilot!).
+   • Press DROP over Doom Scrolls and you ride along with the bombs,
+     looking down as they fall through the number hoops.
+   • Tap where you want the bombs to go to steer them.
+
+   • Enemy planes fly straight at you and shoot! Tap them to fire your
+     pistol, and drag left/right to dodge their red bullets.
+
+   • UPGRADE hoops turn your bombs into the next weapon: Bomb → Missile → Nuke!
+     DOWNGRADE hoops drop them back one step.
+
+   • Tanks drive around Doom Scrolls and shoot at your falling bombs!
+     Land bombs on them to bust them. Once you run out of bombs,
+     the tanks can shoot at your plane too.
+
+   • Smart bombs: a big bunch of bombs shares itself out over every
+     building inside the aiming circle, so ×2 and ×3 hoops really pay off.
+   • After the last hoops the bombs fall slower, so there's time to aim.
+   • Shoot down 3 enemy planes to win back a heart.
+   • Graphics turn themselves down if the game gets slow (see 'graphics').
+
+   • SWITCH SIDES! If the tanks shoot your plane down, you switch sides:
+     now YOU drive the gold tank and defend Doom Scrolls from a bomber.
+     Tap the falling bombs (or the bomber) to shoot, hold ◀ ▶ to drive.
+     Keep at least half the city standing (or shoot the bomber down)
+     and you switch back to flying the plane, on to the next level!
+
+   Everything you might want to tweak is in CONFIG just below.
+   Change a number, save the file, and refresh the browser to try it!
+   ===================================================================== */
+
+// =====================================================================
+//  CONFIG  —  TWEAK THESE NUMBERS!
+// =====================================================================
+const CONFIG = {
+  // ---- The player's plane ----
+  planeSpeed: 45,          // how fast you fly forward
+  planeAltitude: 110,      // how high you fly
+  planeSteer: 160,         // how far the plane slides when you drag across the whole screen
+
+  planeHealth: 5,          // how many hearts you have (hits you can take)
+  heartEvery: 3,           // shoot down this many enemy planes to win a heart back
+  planeHitSize: 2.6,         // how close an enemy bullet must get to hit you (smaller = easier)
+
+  // ---- Your pistol ----
+  pistolDamage: 1,         // damage one pistol bullet does (low, so dodging matters!)
+  pistolSpeed: 240,        // how fast your bullets fly
+  pistolCooldown: 0.18,    // seconds between shots
+  autoAim: 90,             // tap this close (in pixels) to an enemy and your shot aims at it
+
+  // ---- Enemy planes ----
+  enemyHealth: 3,          // hits an enemy plane can take on level 1
+  enemyHealthPerLevel: 0.5,  // extra enemy health each level (0.5 = +1 every 2 levels)
+  enemySpeed: 35,          // how fast they fly at you
+  enemySpeedPerLevel: 4,   // they get this much faster every level
+  enemySpawnEvery: 6,      // seconds between new enemy planes (gets shorter each level)
+  maxEnemies: 1,           // most enemy planes at once on level 1 (more on later levels)
+  enemyFireEvery: 2.2,     // seconds between enemy shots (gets shorter each level)
+  enemyBulletSpeed: 90,    // how fast enemy bullets fly
+  enemyAimWobble: 5,       // how wobbly their aim is (bigger = they miss more)
+  // ---- Switch sides: defending Doom Scrolls with the tanks ----
+  defendBomberDrops: 6,        // how many times the enemy bomber drops bombs
+  defendDropsPerLevel: 1,      // ...and this many more every level
+  defendBomberHealth: 30,      // hits it takes to shoot the bomber down
+  defendBomberHealthPerLevel: 6,
+  defendBomberSpeed: 42,       // how fast the bomber flies over the city
+  defendBombSmarts: 0.45,      // how good the bomber is at picking hoops (0 = silly, 1 = clever)
+  defendKeep: 0.5,             // you must keep this much of the city standing (0.5 = half)
+  defendFireEvery: 0.4,        // seconds between your tank's shots
+  defendShellSpeed: 95,        // how fast your tank's shells fly
+  defendShellPops: 2,          // how many bombs one of your shells pops
+  defendAutoAim: 130,          // tap this close (in pixels) to bombs or the bomber and your shot aims at it
+  defendTankSpeed: 18,         // how fast you drive your tank
+  defendHelperSlowdown: 1.6,   // your blue helper tanks shoot this many times slower
+
+  // ---- Graphics ----
+  graphics: 'auto',        // 'auto' = start nice and turn down if slow; or 2 (best), 1 (medium), 0 (fastest)
+
+  // ---- Tanks (they guard Doom Scrolls) ----
+  tanksLevel1: 2,          // how many tanks on level 1
+  tanksPerLevel: 1,        // extra tanks every level
+  maxTanks: 6,             // the most tanks a city can have
+  tankSpeed: 6,            // how fast tanks drive along the roads
+  tankFireEvery: 3,        // seconds between shots from each tank (gets shorter each level)
+  tankShellSpeed: 70,      // how fast tank shells fly
+  tankAimWobble: 3,        // how wobbly tank aim is (bigger = they miss more)
+  tankRange: 90,           // tanks only shoot at bombs this close (sideways distance)
+  tankPlaneRange: 160,     // ...and at your plane (when you're out of bombs) from this far
+  tankPlaneFireFaster: 2,  // tanks fire this many times faster at your plane
+  tankShotKills: 1,        // how many of your bombs one tank hit destroys
+  tankBustSize: 3,         // a bomb landing this close to a tank (plus its blast) busts it
+
+  enemySize: 1.7,          // how big enemy planes are
+  enemyHitSize: 6,         // how close your bullet must get to hit an enemy (bigger = easier)
+
+  // ---- Bombs ----
+  dropsPerLevel: 6,        // how many times you can press DROP on level 1
+  extraDropsPerLevel: 1,   // extra drops you get each level (the city gets bigger!)
+  bombsPerDrop: 2,         // how many bombs fall out each time you press DROP
+  maxBombs: 60,            // the most bombs one group can have
+  bombFallSpeed: 12,       // how fast the bombs fall through the hoops
+  aimFallSpeed: 6,         // slower fall after the last hoops, so you have time to aim at a building
+  bombSteerSpeed: 30,      // how fast you can steer the falling bombs
+  bombGravity: 60,         // how fast bombs speed up after the last hoop
+  bombSpread: 3.6,        // how spread out the bombs land (bigger = wider)
+  bombHoming: 20,          // smart bombs: how far bombs will swerve to find a building (0 = no swerving)
+  maxHomingReach: 40,      // ...but never farther than this (40 = about the next-door buildings)
+  maxSpread: 44,          // the widest a big group of bombs can spread (lots of bombs = hit lots of buildings)
+  // The three weapons, from weakest to strongest.
+  //   damage = how much one of them hurts a building
+  //   blast  = how far away from a building it can land and still hit it
+  weapons: [
+    { name: 'Bomb',    damage: 2, blast: 6,   icon: '💣' },
+    { name: 'Missile', damage: 3, blast: 9,   icon: '🚀' },
+    { name: 'Nuke',    damage: 8, blast: 22,  icon: '💥' },
+  ],
+
+  // ---- Hoops ----
+  // op can be:  'x' (times)   '+' (plus)   '-' (minus)   '/' (divide)
+  // weight = how often that hoop shows up (bigger = more often)
+  hoopChoices: [
+    { op: 'x', value: 2, weight: 3 },
+    { op: '+', value: 3, weight: 3 },
+    { op: '+', value: 5, weight: 1 },
+    { op: 'x', value: 3, weight: 1 },
+    { op: '-', value: 2, weight: 2 },
+    { op: '/', value: 2, weight: 2 },
+    { op: 'up',   weight: 1.5 },   // UPGRADE hoop: Bomb → Missile → Nuke
+    { op: 'down', weight: 1 },     // DOWNGRADE hoop: goes back one step
+  ],
+  hoopRowHeights: [92, 73, 55], // how high each layer of hoops floats (they float higher over tall cities)
+  aimRoom: 24,             // space between the last hoops and the tallest building, for aiming
+  hoopSpacing: 24,         // distance between hoops
+  hoopSize: 6.5,           // how big a hoop is (bigger = easier to hit)
+  hoopGapChance: 0.2,      // chance of an empty space instead of a hoop
+
+  // ---- The city of Doom Scrolls ----
+  blockSize: 26,           // size of each city block
+  roadWidth: 10,           // width of the roads
+  cityBlocksLevel1: 3,     // level 1 city is 3 x 3 blocks
+  cityGrowsEvery: 3,       // the city gets a row of blocks bigger every this many levels
+  cityBlocksMax: 5,        // the biggest the city can get
+  buildingMinHeight: 12,   // shortest building on level 1
+  buildingMaxHeight: 24,   // tallest building on level 1
+  heightPerLevel: 3,       // buildings get this much taller every level
+  tallestAllowed: 42,      // buildings never get taller than this
+  buildingHealth: 2,       // hits a building can take on level 1
+  healthPerLevel: 0.25,    // extra health buildings get each level (0.25 = +1 every 4 levels)
+  carsPerRoad: 1,          // little cars driving around
+
+  // ---- Points ----
+  pointsBuildingHit: 10,       // each time a bomb damages a building
+  pointsBuildingDown: 100,     // knocking a building all the way down
+  pointsCombo: 50,             // one drop knocks down 2 buildings = +50, 3 = +150, 4 = +300...
+  pointsTankBusted: 150,       // busting a tank with your bombs
+  pointsPlaneDown: 75,         // shooting down an enemy plane
+  pointsGoodHoop: 10,          // flying through a green hoop
+  pointsUpgrade: 25,           // flying through an UPGRADE hoop
+  // bonuses when you win a level
+  bonusLevelClear: 500,        // × the level number
+  bonusPerHeart: 100,          // for each heart you still have
+  bonusNoDamage: 500,          // you never got hit
+  bonusPerDropSaved: 300,      // for each DROP you didn't need
+  bonusAccuracy: 500,          // × how many of your drops hit something (every drop = +500)
+  bonusAllTanks: 300,          // busted every tank
+  speedParTime: 75,            // win faster than this many seconds...
+  speedParPerLevel: 10,        // ...(plus this many more each level)...
+  speedPoints: 10,             // ...and get this many points for each second faster
+  // defending the city
+  pointsBombPopped: 20,        // each enemy bomb your tank pops
+  pointsBomberHit: 5,          // each hit on the bomber
+  pointsBomberDown: 1000,      // shooting the bomber down
+  bonusPerBuildingSaved: 100,  // each building still standing when you win
+  highScoreCount: 10,          // how many high scores to keep
+};
+
+// =====================================================================
+//  LITTLE HELPERS
+// =====================================================================
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pickOne = arr => arr[Math.floor(Math.random() * arr.length)];
+function pickWeighted(list) {
+  let r = Math.random() * list.reduce((s, c) => s + c.weight, 0);
+  for (const c of list) { r -= c.weight; if (r <= 0) return c; }
+  return list[list.length - 1];
+}
+const $ = id => document.getElementById(id);
+const CANVAS_FONT = '"Arial Rounded MT Bold", "Arial Black", Arial, sans-serif';
+
+// =====================================================================
+//  SOUND EFFECTS  (made with code — no sound files needed)
+// =====================================================================
+const Sound = {
+  ctx: null, on: true, lastBoom: 0, engine: null,
+  init() {
+    if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx && !this.engine) this.startEngine();
+  },
+  tone(freq, dur, type = 'square', vol = 0.12, slideTo = null, delay = 0) {
+    if (!this.on || !this.ctx) return;
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + dur + 0.05);
+  },
+  noise(dur, vol = 0.4, filterFreq = 1000) {
+    if (!this.on || !this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const buf = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(); src.buffer = buf;
+    const f = c.createBiquadFilter(); f.type = 'lowpass';
+    f.frequency.setValueAtTime(filterFreq, t); f.frequency.exponentialRampToValueAtTime(80, t + dur);
+    const g = c.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f); f.connect(g); g.connect(c.destination); src.start(t);
+  },
+  // a soft putt-putt-putt biplane engine that plays while you fly
+  startEngine() {
+    const c = this.ctx;
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 58;
+    const lfo = c.createOscillator(); lfo.frequency.value = 9;
+    const lfoGain = c.createGain(); lfoGain.gain.value = 10;
+    lfo.connect(lfoGain); lfoGain.connect(o.frequency);
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+    const g = c.createGain(); g.gain.value = 0;
+    o.connect(f); f.connect(g); g.connect(c.destination);
+    o.start(); lfo.start();
+    this.engine = g;
+  },
+  setEngine(on) {
+    if (!this.engine) return;
+    this.engine.gain.setTargetAtTime(on && this.on ? 0.035 : 0, this.ctx.currentTime, 0.15);
+  },
+  click()  { this.tone(660, 0.08, 'square', 0.08, 990); },
+  drop()   { this.tone(1500, 3.2, 'sine', 0.06, 260); },              // wheeeeee-oooo
+  good()   { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.12, 'square', 0.07, null, i * 0.06)); },
+  bad()    { this.tone(330, 0.25, 'sawtooth', 0.08, 220); this.tone(260, 0.4, 'sawtooth', 0.08, 140, 0.22); },
+  fizzle() { this.tone(700, 0.6, 'triangle', 0.1, 70); },
+  whoosh() { this.noise(0.35, 0.12, 3000); },
+  boom(big) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (!big && now - this.lastBoom < 0.08) return;   // don't play 50 booms at once
+    this.lastBoom = now;
+    this.noise(big ? 1.0 : 0.5, big ? 0.5 : 0.3, big ? 1500 : 900);
+    this.tone(big ? 160 : 120, big ? 0.7 : 0.35, 'sine', 0.25, 35);
+  },
+  upgrade()   { [392, 523, 659, 784, 1046, 1318].forEach((f, i) => this.tone(f, 0.14, 'square', 0.07, null, i * 0.05)); this.tone(300, 0.6, 'sawtooth', 0.04, 1500); },
+  downgrade() { this.tone(700, 0.6, 'square', 0.07, 120); this.tone(500, 0.6, 'triangle', 0.06, 90, 0.1); },
+  mega()      { this.noise(1.8, 0.6, 2500); this.tone(90, 1.6, 'sine', 0.35, 25); [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.5, 'triangle', 0.06, f * 2, 0.15 + i * 0.08)); },
+  pew()       { this.tone(1300, 0.09, 'square', 0.05, 450); },
+  enemyShot() { this.tone(520, 0.14, 'sawtooth', 0.04, 240); },
+  tink()      { this.tone(1900, 0.07, 'triangle', 0.09, 1300); },
+  ouch()      { this.tone(240, 0.35, 'square', 0.1, 80); this.noise(0.25, 0.25, 700); },
+  tankShot()  { this.tone(170, 0.22, 'square', 0.07, 70); this.noise(0.15, 0.12, 1200); },
+  bombPopped(){ this.tone(1100, 0.12, 'square', 0.07, 300); },
+  planeDown() { this.tone(950, 1.3, 'sine', 0.06, 180); },
+  win()  { [523, 659, 784, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, 'square', 0.08, null, i * 0.13)); },
+  lose() { [392, 370, 349, 294].forEach((f, i) => this.tone(f, i === 3 ? 0.8 : 0.3, 'sawtooth', 0.08, i === 3 ? 200 : null, i * 0.32)); },
+};
+
+// =====================================================================
+//  3D SETUP: renderer, scene, camera, lights, sky
+// =====================================================================
+if (!window.THREE) { $('err').classList.remove('hidden'); throw new Error('three.js did not load'); }
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });   // sharper depth = no flickering roads
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const FOG_COLOR = 0xcdeeff;
+scene.fog = new THREE.Fog(FOG_COLOR, 320, 1150);
+scene.background = (() => {                         // blue sky gradient
+  const c = document.createElement('canvas'); c.width = 2; c.height = 256;
+  const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#3ea6ff'); gr.addColorStop(0.55, '#8fd3ff'); gr.addColorStop(1, '#cdeeff');
+  g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
+  return new THREE.CanvasTexture(c);
+})();
+
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 3000);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+
+scene.add(new THREE.HemisphereLight(0xe6f6ff, 0x6c9c52, 0.8));
+const sun = new THREE.DirectionalLight(0xfff1dc, 0.85);
+sun.position.set(90, 170, 70);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);   // (Quality below may make this smaller)
+Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 10, far: 500 });
+sun.shadow.bias = -0.0006;
+sun.shadow.normalBias = 0.05;
+
+// =====================================================================
+//  QUALITY  (keeps the game smooth: if frames get slow, it turns
+//  the graphics down a notch by itself. 2 = best, 0 = fastest)
+// =====================================================================
+const Quality = {
+  level: 2, frames: 0, time: 0, slow: 0,
+  isTouch: matchMedia('(pointer: coarse)').matches,
+  set(q) {
+    this.level = q;
+    const dpr = window.devicePixelRatio || 1;
+    renderer.setPixelRatio(Math.min(dpr, [1, 1.5, 2][q]));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    const map = [0, 1024, 2048][q];
+    if (sun.castShadow !== (map > 0) || (map && sun.shadow.mapSize.x !== map)) {
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+      sun.castShadow = map > 0;
+      if (map) sun.shadow.mapSize.set(map, map);
+    }
+  },
+  // called every frame while playing; looks at the last 2 seconds
+  watch(dt) {
+    if (this.level === 0) return;
+    this.frames++; this.time += dt;
+    if (this.time < 2) return;
+    const fps = this.frames / this.time;
+    this.frames = 0; this.time = 0;
+    this.slow = fps < 40 ? this.slow + 1 : 0;
+    if (this.slow >= 2) { this.slow = 0; this.set(this.level - 1); }   // slow twice in a row: turn it down
+  },
+};
+Quality.set(CONFIG.graphics === 'auto' ? (Quality.isTouch ? 1 : 2) : CONFIG.graphics);
+
+scene.add(sun);
+
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  if (typeof mode !== 'undefined' && mode === 'defend') camera.fov = defendFov();
+  camera.updateProjectionMatrix();
+});
+
+// ---- texture makers (drawn with code) ----
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath(); g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+function textTexture(lines, o) {
+  const c = document.createElement('canvas'); c.width = o.w; c.height = o.h;
+  const g = c.getContext('2d');
+  if (o.bg) {
+    roundRect(g, 6, 6, o.w - 12, o.h - 12, o.r || 26);
+    g.fillStyle = o.bg; g.fill(); g.lineWidth = 10; g.strokeStyle = o.border || '#1d1d2b'; g.stroke();
+  }
+  g.font = `900 ${o.font}px ${CANVAS_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  lines.forEach((t, i) => {
+    const y = o.h / 2 + (i - (lines.length - 1) / 2) * o.font * 1.05 + o.font * 0.05;
+    if (o.stroke) { g.lineWidth = o.strokeW || 12; g.strokeStyle = o.stroke; g.strokeText(t, o.w / 2, y); }
+    g.fillStyle = o.fg; g.fillText(t, o.w / 2, y);
+  });
+  const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
+  return tex;
+}
+const camoTex = (() => {                             // army camo pattern
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#6b7b3a'; g.fillRect(0, 0, 256, 256);
+  const cols = ['#4b5a2a', '#8c8a4b', '#3a3a24', '#7d8f45'];
+  for (let i = 0; i < 70; i++) {
+    g.fillStyle = cols[i % 4]; g.beginPath();
+    g.ellipse(rand(0, 256), rand(0, 256), rand(10, 30), rand(6, 16), rand(0, 3), 0, Math.PI * 2); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+})();
+const windowTexCache = {};
+function windowTexture(color) {                      // one "floor tile" with a window, repeated up the building
+  if (!windowTexCache[color]) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d');
+    g.fillStyle = color; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(12, 12, 40, 42);
+    const gr = g.createLinearGradient(14, 14, 50, 52); gr.addColorStop(0, '#e9f7ff'); gr.addColorStop(1, '#7fc3ef');
+    g.fillStyle = gr; g.fillRect(14, 14, 36, 38);
+    g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillRect(17, 17, 8, 14);
+    windowTexCache[color] = c;
+  }
+  const t = new THREE.CanvasTexture(windowTexCache[color]);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+// ---- shared shapes & materials ----
+const mat = (color, extra = {}) => new THREE.MeshLambertMaterial(Object.assign({ color }, extra));
+const camoMat = mat(0xffffff, { map: camoTex });
+const GEO = {
+  box: new THREE.BoxGeometry(1, 1, 1),
+  sphere: new THREE.SphereGeometry(1, 14, 10),
+  spark: new THREE.IcosahedronGeometry(0.5, 0),
+  trunk: new THREE.CylinderGeometry(0.3, 0.4, 2, 6),
+  leaves: new THREE.IcosahedronGeometry(1.9, 0),
+  ring: new THREE.RingGeometry(0.85, 1, 40),
+  hoop: new THREE.TorusGeometry(1, 0.085, 8, 40),
+};
+
+// =====================================================================
+//  THE WORLD AROUND THE CITY: grass, hills, trees, clouds
+// =====================================================================
+function buildScenery() {
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000), mat(0x7cc55a));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
+  ground.renderOrder = -2;   // the grass is drawn first...
+  scene.add(ground);
+
+  // patchwork farm fields
+  const fieldCols = [0x9bd36b, 0x6db84a, 0xc9d86a, 0x88c95e];
+  for (let i = 0; i < 40; i++) {
+    const a = rand(0, Math.PI * 2), d = rand(200, 700);
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(rand(40, 110), rand(40, 110)), mat(pickOne(fieldCols)));
+    f.rotation.x = -Math.PI / 2; f.rotation.z = rand(0, 1);
+    f.position.set(Math.cos(a) * d, 0.1, Math.sin(a) * d); f.receiveShadow = true;
+    // ...then the fields are painted straight on top of it, so far-away fields never flicker
+    f.material.depthTest = false; f.material.depthWrite = false; f.renderOrder = -1;
+    scene.add(f);
+  }
+
+  // faraway low-poly hills
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2 + rand(-0.1, 0.1), d = rand(750, 1000), h = rand(60, 170);
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(rand(90, 170), h, 7), mat(pickOne([0x5fa847, 0x4f9a3d, 0x76b956]), { flatShading: true }));
+    hill.position.set(Math.cos(a) * d, h / 2 - 2, Math.sin(a) * d);
+    scene.add(hill);
+  }
+
+  // countryside trees (lots of them, drawn cheaply with "instancing")
+  const n = 350;
+  const trunks = new THREE.InstancedMesh(GEO.trunk, mat(0x8d5a35), n);
+  const leaves = new THREE.InstancedMesh(GEO.leaves, mat(0x3f9e3a, { flatShading: true }), n);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, Math.PI * 2), d = rand(150, 650), sc = rand(1, 2.2);
+    p.set(Math.cos(a) * d, sc, Math.sin(a) * d); s.set(sc, sc, sc); m.compose(p, q, s); trunks.setMatrixAt(i, m);
+    p.y = sc * 3; m.compose(p, q, s); leaves.setMatrixAt(i, m);
+  }
+  trunks.castShadow = leaves.castShadow = true;
+  scene.add(trunks, leaves);
+
+  // fluffy clouds
+  const cloudMat = mat(0xffffff, { emissive: 0x9fb7c8, flatShading: true });
+  const cloudGeo = new THREE.IcosahedronGeometry(1, 1);
+  for (let i = 0; i < 45; i++) {
+    const cloud = new THREE.Group();
+    for (let j = 0; j < 5; j++) {
+      const puff = new THREE.Mesh(cloudGeo, cloudMat);
+      puff.scale.setScalar(rand(6, 12));
+      puff.position.set(rand(-16, 16), rand(-3, 4), rand(-8, 8));
+      cloud.add(puff);
+    }
+    cloud.position.set(rand(-700, 700), rand(130, 200), rand(-700, 700));
+    scene.add(cloud);
+  }
+}
+buildScenery();
+
+// =====================================================================
+//  THE CITY OF DOOM SCROLLS
+// =====================================================================
+const BUILDING_COLORS = ['#ff8a80', '#ffd166', '#7bd389', '#6fb7ff', '#c39bff', '#ffad5c', '#4fd1c5', '#ff7eb6', '#f3efe4'];
+const CAR_COLORS = [0xff4d4d, 0xffd23f, 0x3fa7ff, 0x2ecc71, 0xffffff, 0xff8c1a, 0xb46cff];
+let cityGroup = null, buildings = [], cars = [];
+const city = { halfW: 60, halfD: 60 };
+
+function cityBlocksFor(lv) {
+  // the city gets one row bigger every few levels (first longer, then wider)
+  const n = CONFIG.cityGrowsEvery;
+  const bx = Math.min(CONFIG.cityBlocksMax, CONFIG.cityBlocksLevel1 + Math.floor((lv - 1) / n));
+  const bz = Math.min(CONFIG.cityBlocksMax, CONFIG.cityBlocksLevel1 + Math.floor(lv / n));
+  return [bx, bz];
+}
+
+// free the graphics memory of an old city (shared shapes just get re-sent if used again)
+const KEEP_GEOS = new Set();
+function disposeTree(root) {
+  root.traverse(o => {
+    if (o.geometry && !KEEP_GEOS.has(o.geometry)) o.geometry.dispose();
+    const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    ms.forEach(m => { if (m.map && !m.map.keep) m.map.dispose(); m.dispose(); });
+  });
+}
+
+function buildCity(lv) {
+  if (cityGroup) { scene.remove(cityGroup); disposeTree(cityGroup); }
+  cityGroup = new THREE.Group(); scene.add(cityGroup);
+  buildings = []; cars = [];
+
+  const [bx, bz] = cityBlocksFor(lv);
+  const pitch = CONFIG.blockSize + CONFIG.roadWidth;
+  city.halfW = (bx * pitch + CONFIG.roadWidth) / 2;
+  city.halfD = (bz * pitch + CONFIG.roadWidth) / 2;
+  city.bx = bx; city.bz = bz; city.pitch = pitch;
+
+  // the road surface under the whole city
+  const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(city.halfW * 2, city.halfD * 2), mat(0x4d525b));
+  asphalt.rotation.x = -Math.PI / 2; asphalt.position.y = 0.2; asphalt.receiveShadow = true;
+  cityGroup.add(asphalt);
+
+  // white dashed lines down the middle of every road
+  const roadXs = [], roadZs = [];
+  for (let i = 0; i <= bx; i++) roadXs.push(-city.halfW + CONFIG.roadWidth / 2 + i * pitch);
+  for (let j = 0; j <= bz; j++) roadZs.push(-city.halfD + CONFIG.roadWidth / 2 + j * pitch);
+  const dashes = [];
+  roadXs.forEach(x => { for (let z = -city.halfD + 3; z < city.halfD - 3; z += 6) dashes.push([x, z, 0.35, 2.6]); });
+  roadZs.forEach(z => { for (let x = -city.halfW + 3; x < city.halfW - 3; x += 6) dashes.push([x, z, 2.6, 0.35]); });
+  const dashMesh = new THREE.InstancedMesh(GEO.box, mat(0xf4f4f4), dashes.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion();
+  dashes.forEach(([x, z, w, d], i) => { m.compose(new THREE.Vector3(x, 0.32, z), q, new THREE.Vector3(w, 0.04, d)); dashMesh.setMatrixAt(i, m); });
+  cityGroup.add(dashMesh);
+
+  // blocks: sidewalk + grass + one big building + trees
+  const extra = (lv - 1) * CONFIG.heightPerLevel;
+  const minH = Math.min(CONFIG.tallestAllowed - 8, CONFIG.buildingMinHeight + extra);
+  const maxH = Math.min(CONFIG.tallestAllowed, CONFIG.buildingMaxHeight + extra);
+  const hp = CONFIG.buildingHealth + Math.floor((lv - 1) * CONFIG.healthPerLevel);
+  const B = CONFIG.blockSize;
+  for (let i = 0; i < bx; i++) for (let j = 0; j < bz; j++) {
+    const cx = -city.halfW + CONFIG.roadWidth + i * pitch + B / 2;
+    const cz = -city.halfD + CONFIG.roadWidth + j * pitch + B / 2;
+    const walk = new THREE.Mesh(GEO.box, mat(0xd9dee4));
+    walk.scale.set(B, 0.7, B); walk.position.set(cx, 0.35, cz); walk.receiveShadow = true;
+    const grass = new THREE.Mesh(GEO.box, mat(0x8fd16a));
+    grass.scale.set(B - 3, 0.3, B - 3); grass.position.set(cx, 0.75, cz); grass.receiveShadow = true;
+    cityGroup.add(walk, grass);
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      if (Math.random() < 0.35) continue;
+      addTree(cx + dx * (B / 2 - 2.6), cz + dz * (B / 2 - 2.6), rand(0.7, 0.9));
+    }
+    makeBuilding(cx, cz, rand(B * 0.5, B * 0.68), rand(B * 0.5, B * 0.68), Math.round(rand(minH, maxH)), hp);
+  }
+
+  // little cars driving along the roads
+  city.roadXs = roadXs; city.roadZs = roadZs;
+  roadXs.forEach(x => { for (let k = 0; k < CONFIG.carsPerRoad; k++) addCar('z', x, rand(-city.halfD, city.halfD)); });
+  roadZs.forEach(z => { for (let k = 0; k < CONFIG.carsPerRoad; k++) addCar('x', z, rand(-city.halfW, city.halfW)); });
+
+  // "Welcome to Doom Scrolls" billboard where the plane flies in
+  const sign = new THREE.Group();
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(34, 10), new THREE.MeshLambertMaterial({
+    map: textTexture(['WELCOME TO', 'DOOM SCROLLS'], { w: 512, h: 150, font: 56, bg: '#fff8e1', border: '#8d5524', fg: '#d84315' }),
+    side: THREE.DoubleSide }));
+  board.position.y = 12;
+  const post1 = new THREE.Mesh(GEO.box, mat(0x8d5524)); post1.scale.set(1, 8, 1); post1.position.set(-11, 4, -0.2);
+  const post2 = post1.clone(); post2.position.x = 11;
+  sign.add(board, post1, post2);
+  sign.position.set(-city.halfW - 26, 0, city.halfD + 18);
+  sign.rotation.y = 0.35;
+  sign.traverse(o => { o.castShadow = true; });
+  cityGroup.add(sign);
+}
+
+function addTree(x, z, s) {
+  const t = new THREE.Group();
+  const trunk = new THREE.Mesh(GEO.trunk, mat(0x8d5a35)); trunk.position.y = 1;
+  const leaf = new THREE.Mesh(GEO.leaves, mat(pickOne([0x3f9e3a, 0x4cb648, 0x2f8c34]), { flatShading: true })); leaf.position.y = 3;
+  t.add(trunk, leaf); t.scale.setScalar(s); t.position.set(x, 0.9, z);
+  cityGroup.add(t);
+}
+
+function addCar(axis, lineCoord, pos) {
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  const car = new THREE.Group();
+  const color = pickOne(CAR_COLORS);
+  const body = new THREE.Mesh(GEO.box, mat(color)); body.scale.set(2.2, 0.9, 4.4); body.position.y = 0.75;
+  const cabin = new THREE.Mesh(GEO.box, mat(0xdff3ff)); cabin.scale.set(1.9, 0.75, 2.2); cabin.position.set(0, 1.5, -0.2);
+  const roof = new THREE.Mesh(GEO.box, mat(color)); roof.scale.set(1.95, 0.15, 2.0); roof.position.set(0, 1.9, -0.2);
+  car.add(body, cabin, roof);
+  body.castShadow = true;
+  if (axis === 'x') car.rotation.y = Math.PI / 2;
+  if (dir < 0) car.rotation.y += Math.PI;
+  cityGroup.add(car);
+  cars.push({ mesh: car, axis, lane: lineCoord + dir * 2.3 * (axis === 'z' ? 1 : -1), pos, dir, speed: rand(6, 11) });
+}
+
+function makeBuilding(x, z, w, d, h, hp) {
+  const color = pickOne(BUILDING_COLORS);
+  const group = new THREE.Group(); group.position.set(x, 0, z);
+
+  const geo = new THREE.BoxGeometry(w, h, d); geo.translate(0, h / 2, 0);
+  const side = windowTexture(color); side.repeat.set(Math.max(1, Math.round(w / 4)), Math.max(1, Math.round(h / 4)));
+  const sideMat = mat(0xffffff, { map: side });
+  const roofCol = new THREE.Color(color).multiplyScalar(0.8);
+  const roofMat = mat(roofCol);
+  const mesh = new THREE.Mesh(geo, [sideMat, sideMat, roofMat, roofMat, sideMat, sideMat]);
+  mesh.position.y = 0.9; mesh.castShadow = mesh.receiveShadow = true;
+  group.add(mesh);
+
+  // stuff on the roof: air-con boxes, a water tower or an antenna
+  const roof = new THREE.Group();
+  const ledge = new THREE.Mesh(GEO.box, roofMat); ledge.scale.set(w + 0.6, 0.6, d + 0.6); ledge.position.y = 0.3;
+  roof.add(ledge);
+  const kind = Math.floor(Math.random() * 3);
+  if (kind === 0) {
+    for (let i = 0; i < 2; i++) {
+      const ac = new THREE.Mesh(GEO.box, mat(0xbfc5cc)); ac.scale.set(2.2, 1.4, 2.2);
+      ac.position.set(rand(-w / 4, w / 4), 1.3, rand(-d / 4, d / 4)); roof.add(ac);
+    }
+  } else if (kind === 1) {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 3, 12), mat(0xa0714f));
+    tank.position.set(w / 5, 3.6, -d / 5);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(2, 1.4, 12), mat(0x7a5238)); cap.position.set(w / 5, 5.8, -d / 5);
+    roof.add(tank, cap);
+    for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const leg = new THREE.Mesh(GEO.box, mat(0x555555)); leg.scale.set(0.25, 2, 0.25);
+      leg.position.set(w / 5 + lx * 1.2, 1.2, -d / 5 + lz * 1.2); roof.add(leg);
+    }
+  } else {
+    const pole = new THREE.Mesh(GEO.box, mat(0x777777)); pole.scale.set(0.3, 7, 0.3); pole.position.y = 4;
+    const tip = new THREE.Mesh(GEO.sphere, mat(0xff2222, { emissive: 0xaa0000 })); tip.scale.setScalar(0.6); tip.position.y = 7.6;
+    roof.add(pole, tip);
+  }
+  roof.traverse(o => { o.castShadow = true; });
+  group.add(roof);
+
+  // health bar floating above the building
+  const barCanvas = document.createElement('canvas'); barCanvas.width = 128; barCanvas.height = 24;
+  const barTex = new THREE.CanvasTexture(barCanvas);
+  const bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: barTex, depthWrite: false }));
+  bar.scale.set(12, 2.25, 1);
+  group.add(bar);
+
+  cityGroup.add(group);
+  const b = { group, mesh, roof, bar, barCanvas, barTex, x, z, w, d, h, hp, maxHp: hp, shown: 1, destroyed: false, color };
+  drawHealthBar(b);
+  placeRoof(b);
+  buildings.push(b);
+}
+
+function drawHealthBar(b) {
+  const g = b.barCanvas.getContext('2d');
+  g.clearRect(0, 0, 128, 24);
+  roundRect(g, 2, 2, 124, 20, 10); g.fillStyle = '#1d1d2b'; g.fill();
+  const pct = b.hp / b.maxHp;
+  if (pct > 0) {
+    roundRect(g, 5, 5, 118 * pct, 14, 7);
+    g.fillStyle = pct > 0.5 ? '#76ff03' : pct > 0.25 ? '#ffc400' : '#ff1744'; g.fill();
+  }
+  b.barTex.needsUpdate = true;
+}
+function buildingTop(b) { return 0.9 + b.h * b.shown; }
+function placeRoof(b) {
+  b.mesh.scale.y = b.shown;
+  b.roof.position.y = buildingTop(b);
+  b.bar.position.y = buildingTop(b) + 9;
+}
+
+// =====================================================================
+//  THE PLAYER'S CAMO BIPLANE — what you see from the cockpit
+// =====================================================================
+const cockpit = new THREE.Group();
+camera.add(cockpit);
+let propeller, propBlur;
+(function buildCockpit() {
+  const add = (mesh, x, y, z) => { mesh.position.set(x, y, z); cockpit.add(mesh); return mesh; };
+
+  // engine nose sticking out in front of you
+  const nose = add(new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.46, 1.8, 18), camoMat), 0, -1.02, -2.4);
+  nose.rotation.x = Math.PI / 2;
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.12, 18), mat(0x555a5f)), 0, -1.02, -3.25).rotation.x = Math.PI / 2;
+  add(new THREE.Mesh(GEO.sphere, mat(0xffd23f)), 0, -1.02, -3.4).scale.setScalar(0.14);
+
+  // spinning red propeller (+ a see-through blur disc)
+  propeller = add(new THREE.Group(), 0, -1.02, -3.38);
+  const blade = new THREE.Mesh(GEO.box, mat(0xe0262d)); blade.scale.set(0.12, 2.2, 0.03);
+  const blade2 = blade.clone(); blade2.rotation.z = Math.PI / 2;
+  propeller.add(blade, blade2);
+  propBlur = add(new THREE.Mesh(new THREE.CircleGeometry(1.12, 40),
+    new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.18, depthWrite: false })), 0, -1.02, -3.36);
+
+  // the two stacked wings (it's a biplane!) and the struts between them
+  add(new THREE.Mesh(GEO.box, camoMat), 0, 1.3, -2.0).scale.set(11, 0.12, 1.5);
+  add(new THREE.Mesh(GEO.box, camoMat), 0, -1.25, -1.7).scale.set(11, 0.12, 1.4);
+  for (const x of [-2.4, 2.4, -4.4, 4.4]) {
+    add(new THREE.Mesh(GEO.box, mat(0x6d4c2f)), x, 0.02, -2.0).scale.set(0.09, 2.55, 0.09);
+  }
+  // criss-cross wires
+  for (const s of [-1, 1]) {
+    const wire = add(new THREE.Mesh(GEO.box, mat(0x333333)), s * 3.4, 0.02, -2.0);
+    wire.scale.set(0.025, 3.0, 0.025); wire.rotation.z = s * 0.75;
+  }
+
+  // the cockpit edge, dashboard and little gauges right in front of you
+  add(new THREE.Mesh(GEO.box, camoMat), 0, -1.08, -1.2).scale.set(1.5, 0.42, 1.6);
+  for (const s of [-1, 1]) add(new THREE.Mesh(GEO.box, camoMat), s * 0.82, -0.92, -0.45).scale.set(0.2, 0.36, 1.5);
+  add(new THREE.Mesh(GEO.box, mat(0x3b2f2a)), 0, -0.8, -0.62).scale.set(1.4, 0.36, 0.06);
+  [-0.42, 0, 0.42].forEach((x, i) => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f7f3e3'; g.beginPath(); g.arc(64, 64, 60, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#222'; g.lineWidth = 8; g.stroke();
+    g.lineWidth = 4; for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; g.beginPath(); g.moveTo(64 + Math.cos(a) * 44, 64 + Math.sin(a) * 44); g.lineTo(64 + Math.cos(a) * 54, 64 + Math.sin(a) * 54); g.stroke(); }
+    g.strokeStyle = ['#e53935', '#1e88e5', '#43a047'][i]; g.lineWidth = 7; g.beginPath(); g.moveTo(64, 64); g.lineTo(64 + Math.cos(i * 1.4 - 1) * 40, 64 + Math.sin(i * 1.4 - 1) * 40); g.stroke();
+    const gauge = add(new THREE.Mesh(new THREE.CircleGeometry(0.12, 24), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })), x, -0.76, -0.585);
+    gauge.name = 'gauge';
+  });
+  // little windscreen
+  const glass = add(new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.32),
+    new THREE.MeshBasicMaterial({ color: 0xbfefff, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false })), 0, -0.72, -1.0);
+  glass.rotation.x = -0.4;
+  // the pilot's gloved hand on the control stick
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.4, 8), mat(0x222222)), 0.15, -1.0, -0.5);
+  add(new THREE.Mesh(GEO.sphere, mat(0x6b4a2f)), 0.15, -0.81, -0.5).scale.set(0.09, 0.07, 0.11);
+})();
+
+// =====================================================================
+//  HOOPS
+// =====================================================================
+const OP_SYMBOL = { 'x': '×', '+': '+', '-': '−', '/': '÷' };
+const isGoodHoop = c => c.op === 'x' || c.op === '+' || c.op === 'up';
+const isTierHoop = op => op === 'up' || op === 'down';
+const MAX_TIER = () => CONFIG.weapons.length - 1;
+// what weapon do you get if you go through this hoop right now?
+const tierAfter = (op, tier) => clamp(tier + (op === 'up' ? 1 : -1), 0, MAX_TIER());
+const hoopGroup = new THREE.Group(); scene.add(hoopGroup);
+const HOOP_MAT = {
+  good: mat(0x1fd65a, { emissive: 0x0d6b2a }),
+  bad: mat(0xff4a2a, { emissive: 0x7a1a08 }),
+  used: mat(0xb0b0b0, { emissive: 0x333333 }),
+  up: mat(0xffc400, { emissive: 0x8a5a00 }),
+  down: mat(0xa64dff, { emissive: 0x3d0a6b }),
+};
+
+// little pictures of each weapon (drawn sideways, pointing right)
+function drawWeaponIcon(g, tier, x, y, s) {
+  g.save(); g.translate(x, y); g.scale(s, s); g.lineJoin = 'round';
+  g.lineWidth = 4; g.strokeStyle = '#1d1d2b';
+  if (tier === 0) {                                  // bomb
+    g.fillStyle = '#e0262d';
+    g.beginPath(); g.moveTo(-30, -16); g.lineTo(-18, -4); g.lineTo(-18, 4); g.lineTo(-30, 16); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#3d4a2a'; g.beginPath(); g.ellipse(2, 0, 26, 15, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#ffd23f'; g.fillRect(-8, -14, 5, 28);
+  } else if (tier === 1) {                           // missile with a flame
+    g.fillStyle = '#ff9100'; g.beginPath(); g.moveTo(-36, -7); g.lineTo(-54, 0); g.lineTo(-36, 7); g.closePath(); g.fill();
+    g.fillStyle = '#e0262d';
+    g.beginPath(); g.moveTo(-34, -18); g.lineTo(-22, -8); g.lineTo(-22, 8); g.lineTo(-34, 18); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#f2f2f2'; g.beginPath(); g.rect(-36, -8, 58, 16); g.fill(); g.stroke();
+    g.fillStyle = '#e0262d'; g.beginPath(); g.moveTo(22, -8); g.lineTo(42, 0); g.lineTo(22, 8); g.closePath(); g.fill(); g.stroke();
+  } else {                                           // nuke: big fat cartoon mega-bomb
+    g.fillStyle = '#1d1d2b';
+    g.beginPath(); g.moveTo(-40, -20); g.lineTo(-24, -6); g.lineTo(-24, 6); g.lineTo(-40, 20); g.closePath(); g.fill();
+    g.fillStyle = '#ffd600'; g.beginPath(); g.ellipse(4, 0, 32, 26, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#1d1d2b'; g.fillRect(-14, -24, 6, 48); g.fillRect(18, -22, 6, 44);
+    g.fillStyle = '#ff4fa3'; g.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 5 : 11; g.lineTo(5 + Math.cos(a) * r, Math.sin(a) * r); }
+    g.closePath(); g.fill();
+  }
+  g.restore();
+}
+const tierLabelCache = {};
+function tierHoopLabel(op, tier) {                   // "UPGRADE" / "DOWNGRADE" sign with a picture
+  const key = op + tier;
+  if (!tierLabelCache[key]) {
+    const up = op === 'up';
+    const c = document.createElement('canvas'); c.width = 256; c.height = 200;
+    const g = c.getContext('2d');
+    roundRect(g, 6, 6, 244, 188, 28);
+    g.fillStyle = up ? '#fff3c4' : '#f0dcff'; g.fill();
+    g.lineWidth = 10; g.strokeStyle = up ? '#c48a00' : '#7b1fa2'; g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = up ? '#8a5a00' : '#5e1380';
+    g.font = `900 ${up ? 42 : 36}px ${CANVAS_FONT}`; g.fillText(up ? 'UPGRADE' : 'DOWNGRADE', 128, 38);
+    g.font = `900 34px ${CANVAS_FONT}`; g.fillText(CONFIG.weapons[tier].name.toUpperCase(), 128, 168);
+    drawWeaponIcon(g, tier, 128, 102, 1.25);
+    tierLabelCache[key] = new THREE.CanvasTexture(c);
+  }
+  return tierLabelCache[key];
+}
+// the signs show what YOUR bombs would turn into, so they change after an upgrade
+function refreshTierLabels(tier) {
+  for (const h of hoops) if (isTierHoop(h.op) && !h.used) h.label.material.map = tierHoopLabel(h.op, tierAfter(h.op, tier));
+}
+const labelCache = {};
+function hoopLabel(text, good) {
+  const key = text + good;
+  if (!labelCache[key]) labelCache[key] = textTexture([text], {
+    w: 256, h: 128, font: 84, bg: good ? '#d6ffe0' : '#ffd9cc', border: good ? '#0b7a2c' : '#b3260b', fg: good ? '#0b5a20' : '#a3200a' });
+  return labelCache[key];
+}
+let hoops = [];
+// hoop layers float higher when the buildings are tall, so there's always time to aim after the last hoops
+function rowHeights() {
+  const base = CONFIG.hoopRowHeights, n = base.length;
+  const tallest = Math.max(0, ...buildings.map(b => 0.9 + b.h));
+  const last = Math.max(base[n - 1], tallest + CONFIG.aimRoom);
+  const first = Math.min(CONFIG.planeAltitude - 10, Math.max(base[0], last + (n - 1) * 13));
+  return base.map((y, i) => n === 1 ? last : first + (last - first) * i / (n - 1));
+}
+function lastRowY() { const r = rowHeights(); return r[r.length - 1]; }
+
+function makeHoops() {
+  hoopGroup.children.forEach(o => { if (o.isSprite) o.material.dispose(); });
+  hoopGroup.clear(); hoops = [];
+  const S = CONFIG.hoopSpacing, R = CONFIG.hoopSize;
+  rowHeights().forEach((y, row) => {
+    const shift = (row % 2) * S / 2;
+    for (let x = -city.halfW - 10 + shift; x <= city.halfW + 10; x += S) {
+      for (let z = -city.halfD - 10 + shift; z <= city.halfD + 10; z += S) {
+        if (Math.random() < CONFIG.hoopGapChance) continue;
+        const c = pickWeighted(CONFIG.hoopChoices);
+        const good = isGoodHoop(c);
+        const hx = x + rand(-3, 3), hz = z + rand(-3, 3);
+        const tierHoop = isTierHoop(c.op);
+        const ring = new THREE.Mesh(GEO.hoop, tierHoop ? HOOP_MAT[c.op] : good ? HOOP_MAT.good : HOOP_MAT.bad);
+        ring.rotation.x = Math.PI / 2; ring.scale.setScalar(R);
+        ring.position.set(hx, y, hz);
+        const map = tierHoop ? tierHoopLabel(c.op, tierAfter(c.op, 0)) : hoopLabel(OP_SYMBOL[c.op] + c.value, good);
+        const label = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false }));
+        if (tierHoop) label.scale.set(7.5, 5.9, 1); else label.scale.set(7, 3.5, 1);
+        label.position.set(hx, y + 2.5, hz - R - (tierHoop ? 2.2 : 1.5));
+        hoopGroup.add(ring, label);
+        hoops.push({ x: hx, y, z: hz, op: c.op, value: c.value, good, used: false, ring, label, phase: rand(0, 6), flash: 0, labelUp: tierHoop ? 3.2 : 2.5 });
+      }
+    }
+  });
+}
+
+// =====================================================================
+//  BOMBS
+// =====================================================================
+function makeBombModel() {
+  const b = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 1.5, 12), mat(0x3d4a2a));
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.7, 12), mat(0x3d4a2a)); nose.rotation.x = Math.PI; nose.position.y = -1.1;
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.5, 12), mat(0x2e3820)); tail.position.y = 1.0;
+  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.18, 12), mat(0xe0262d)); stripe.position.y = 0.45;
+  const stripe2 = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.12, 12), mat(0xffd23f)); stripe2.position.y = -0.3;
+  b.add(body, nose, tail, stripe, stripe2);
+  for (let i = 0; i < 4; i++) {
+    const fin = new THREE.Mesh(GEO.box, mat(0xe0262d)); fin.scale.set(1.3, 0.55, 0.06);
+    fin.position.y = 1.15; fin.rotation.y = i * Math.PI / 4;
+    b.add(fin);
+  }
+  b.traverse(o => { o.castShadow = true; });
+  return b;
+}
+function makeMissileModel() {
+  const b = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 2.8, 12), mat(0xf2f2f2));
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.9, 12), mat(0xe0262d)); nose.rotation.x = Math.PI; nose.position.y = -1.85;
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.2, 12), mat(0xe0262d)); band.position.y = 0.6;
+  b.add(body, nose, band);
+  for (let i = 0; i < 4; i++) {
+    const fin = new THREE.Mesh(GEO.box, mat(0xe0262d)); fin.scale.set(1.2, 0.8, 0.06);
+    fin.position.y = 1.15; fin.rotation.y = i * Math.PI / 4; b.add(fin);
+  }
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.4, 10), new THREE.MeshBasicMaterial({ color: 0xff9100, transparent: true, opacity: 0.85 }));
+  flame.position.y = 2.1; flame.name = 'flame';
+  const flame2 = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.9, 10), new THREE.MeshBasicMaterial({ color: 0xfff176 }));
+  flame2.position.y = 1.9;
+  b.add(flame, flame2);
+  b.traverse(o => { o.castShadow = true; });
+  return b;
+}
+function makeNukeModel() {                           // a big fat cartoon mega-bomb
+  const b = new THREE.Group();
+  const body = new THREE.Mesh(GEO.sphere, mat(0xffd600)); body.scale.set(1.15, 1.45, 1.15);
+  b.add(body);
+  for (const y of [-0.45, 0.35]) {
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.12, 0.22, 18), mat(0x1d1d2b)); stripe.position.y = y; b.add(stripe);
+  }
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 0.9, 12), mat(0x1d1d2b)); tail.position.y = 1.6; b.add(tail);
+  for (let i = 0; i < 4; i++) {
+    const fin = new THREE.Mesh(GEO.box, mat(0xff4fa3)); fin.scale.set(1.9, 1.0, 0.08);
+    fin.position.y = 1.85; fin.rotation.y = i * Math.PI / 4; b.add(fin);
+  }
+  b.scale.setScalar(1.4);
+  b.traverse(o => { o.castShadow = true; });
+  return b;
+}
+// each slot in the pool holds all three weapon looks; we show the one we need
+const bombPool = [];
+for (let i = 0; i < CONFIG.maxBombs; i++) {
+  const m = new THREE.Group();
+  m.add(makeBombModel(), makeMissileModel(), makeNukeModel());
+  m.visible = false; scene.add(m); bombPool.push(m);
+}
+function setWeaponLook(m, tier) { m.children.forEach((c, i) => { c.visible = i === tier; }); }
+function hideAllBombs() { bombPool.forEach(m => { m.visible = false; }); targetRing.visible = false; }
+
+// how far apart the bombs land: more bombs = a wider carpet of bombs
+function spreadStep(n, tier) { return Math.min(CONFIG.bombSpread * (tier === 2 ? 3 : 1.6), CONFIG.maxSpread / Math.sqrt(Math.max(1, n))); }
+function homingReach(n, tier) { return Math.min(CONFIG.maxHomingReach, spreadRadius(n, tier) + CONFIG.bombHoming); }
+function spreadRadius(n, tier) { return spreadStep(n, tier) * Math.sqrt(Math.max(0, n - 0.5)) + 2; }
+
+// the aiming circle on the ground under your falling bombs (red = over a building!)
+const targetRing = new THREE.Group();
+const targetMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+const targetFill = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+targetRing.add(new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48), targetMat), new THREE.Mesh(new THREE.CircleGeometry(1, 48), targetFill));
+const targetDot = new THREE.Mesh(new THREE.CircleGeometry(1, 20), targetMat);
+targetRing.add(targetDot);
+targetRing.rotation.x = -Math.PI / 2;
+targetRing.traverse(o => { o.renderOrder = 10; });
+targetRing.visible = false;
+scene.add(targetRing);
+function updateTargetRing(g) {
+  const r = homingReach(g.count, weaponTier);   // bombs find buildings inside this circle
+  targetRing.visible = true;
+  targetRing.position.set(g.x, 1.3, g.z);
+  targetRing.scale.set(r, r, 1);
+  targetDot.scale.setScalar(1.2 / r);
+  const over = buildings.some(b => !b.destroyed && Math.hypot(b.x - g.x, b.z - g.z) < r) || tanks.some(t => !t.dead && Math.hypot(t.x - g.x, t.z - g.z) < r);
+  const col = over ? 0xff2244 : 0xffffff;
+  targetMat.color.setHex(col); targetFill.color.setHex(col);
+  targetFill.opacity = over ? 0.25 + Math.sin(time * 10) * 0.08 : 0.15;
+  return over;
+}
+// bombs stay bunched (so you can steer) until just above the rooftops
+function scatterHeight() {
+  const tops = buildings.filter(b => !b.destroyed).map(buildingTop);
+  const lastRow = lastRowY();
+  return Math.min(lastRow - 7, Math.max(10, ...tops) + 6);
+}
+
+// =====================================================================
+//  EFFECTS: colourful flashes, sparks, smoke, BOOM! words
+// =====================================================================
+let particles = [];
+const FLASH_COLORS = [0xfff36b, 0xffb300, 0xff4fa3, 0xffffff, 0x4fe3ff, 0xb2ff59];
+function addParticle(obj, o) {
+  if (particles.length > 450) { obj.material.dispose(); return; }
+  scene.add(obj);
+  particles.push(Object.assign({ obj, vel: new THREE.Vector3(), life: 1, max: o.life || 1, s0: 1, s1: 1, gravity: 0, fade: true, aspect: 1 }, o));
+}
+function flash(x, y, z, color, size, life) {
+  const m = new THREE.Mesh(GEO.sphere, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
+  m.position.set(x, y, z);
+  addParticle(m, { life, max: life, s0: size * 0.2, s1: size });
+}
+const wordCache = {};
+function wordSprite(word, x, y, z, size) {
+  if (!wordCache[word]) wordCache[word] = textTexture([word], { w: 512, h: 160, font: 120, fg: pickOne(['#ffeb3b', '#ff4fa3', '#4fe3ff', '#ff9100']), stroke: '#1d1d2b', strokeW: 18 });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: wordCache[word], transparent: true, depthWrite: false, depthTest: false }));
+  s.position.set(x, y, z);
+  addParticle(s, { life: 1.1, max: 1.1, s0: size * 0.3, s1: size, aspect: 3.2, vel: new THREE.Vector3(0, 6, 0) });
+}
+function explosion(x, y, z, big) {
+  const k = big ? 3 : 1;
+  flash(x, y, z, 0xffffff, 3 * k, 0.35);
+  flash(x, y, z, 0xfff36b, 5 * k, 0.5);
+  flash(x, y + 0.5, z, 0xffa000, 4 * k, 0.65);
+  flash(x, y + 1, z, pickOne([0xff4fa3, 0x4fe3ff, 0xb2ff59]), 3 * k, 0.8);
+  const ring = new THREE.Mesh(GEO.ring, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.set(x, y + 0.3, z);
+  addParticle(ring, { life: 0.5, max: 0.5, s0: 1, s1: 9 * k });
+  const n = big ? 26 : 7;
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Mesh(GEO.spark, new THREE.MeshBasicMaterial({ color: pickOne(FLASH_COLORS), transparent: true }));
+    s.position.set(x, y, z);
+    const a = rand(0, Math.PI * 2), sp = rand(8, big ? 34 : 18);
+    addParticle(s, { life: rand(0.7, 1.2), vel: new THREE.Vector3(Math.cos(a) * sp, rand(10, big ? 40 : 22), Math.sin(a) * sp), gravity: 45, s0: big ? 1.6 : 1, s1: 0.2, fade: false });
+  }
+}
+function smokePuff(x, y, z) {
+  const m = new THREE.Mesh(GEO.sphere, new THREE.MeshBasicMaterial({ color: pickOne([0x9e9e9e, 0xbdbdbd, 0x8a8a8a]), transparent: true, opacity: 0.7, depthWrite: false }));
+  m.position.set(x, y, z);
+  addParticle(m, { life: 2.5, max: 2.5, s0: 1.2, s1: 4, vel: new THREE.Vector3(rand(-1, 1), rand(4, 7), rand(-1, 1)) });
+}
+function updateParticles(dt) {
+  for (const p of particles) {
+    p.life -= dt;
+    const t = 1 - p.life / p.max;
+    p.vel.y -= p.gravity * dt;
+    p.obj.position.addScaledVector(p.vel, dt);
+    const s = p.s0 + (p.s1 - p.s0) * (1 - Math.pow(1 - clamp(t, 0, 1), 3));
+    p.obj.scale.set(s * p.aspect, s, s);
+    if (p.fade) p.obj.material.opacity = clamp((1 - t) * (p.obj.isSprite ? 2 : 1.2), 0, 1) * (p.startOpacity || 1);
+    if (p.life <= 0) { scene.remove(p.obj); p.obj.material.dispose(); }
+  }
+  particles = particles.filter(p => p.life > 0);
+}
+
+// =====================================================================
+//  ENEMY PLANES  (they fly straight at you and shoot!)
+// =====================================================================
+const ENEMY_COLORS = [0xe53935, 0x8e24aa, 0x1e88e5, 0xff6f00, 0x37474f];
+const EGEO = {
+  body: new THREE.CylinderGeometry(0.75, 0.95, 7, 14),
+  nose: new THREE.ConeGeometry(0.75, 1.3, 14),
+  stripe: new THREE.CylinderGeometry(0.97, 0.97, 0.5, 14),
+};
+let enemies = [], enemyBullets = [], myBullets = [];
+let spawnTimer = 0, hearts = 0, hurtTimer = 0, fireCooldown = 0;
+const raycaster = new THREE.Raycaster();
+const BULLET_MAT = {
+  enemy: new THREE.MeshBasicMaterial({ color: 0xff2a1a }),
+  enemyGlow: new THREE.MeshBasicMaterial({ color: 0xff8a3d, transparent: true, opacity: 0.45, depthWrite: false }),
+  mine: new THREE.MeshBasicMaterial({ color: 0xfff176 }),
+};
+
+// tougher every level
+function enemyStats() {
+  const L = level - 1;
+  return {
+    hp: CONFIG.enemyHealth + Math.floor(L * CONFIG.enemyHealthPerLevel),
+    speed: CONFIG.enemySpeed + L * CONFIG.enemySpeedPerLevel,
+    fireEvery: Math.max(1, CONFIG.enemyFireEvery - L * 0.15),
+    spawnEvery: Math.max(1.6, CONFIG.enemySpawnEvery - L * 0.4),
+    max: CONFIG.maxEnemies + Math.floor(L / 3),   // one more enemy plane every 3 levels
+    color: ENEMY_COLORS[Math.min(L, ENEMY_COLORS.length - 1)],
+  };
+}
+
+// a bright cartoon fighter plane, pointing at you (towards +z)
+function makeEnemyModel(color) {
+  const g = new THREE.Group();
+  const paint = mat(color), white = mat(0xffffff);
+  const body = new THREE.Mesh(EGEO.body, paint); body.rotation.x = Math.PI / 2; g.add(body);
+  const stripe = new THREE.Mesh(EGEO.stripe, white); stripe.rotation.x = Math.PI / 2; stripe.position.z = -1.4; g.add(stripe);
+  const nose = new THREE.Mesh(EGEO.nose, mat(0xffd23f)); nose.rotation.x = Math.PI / 2; nose.position.z = 4.1; g.add(nose);
+  const prop = new THREE.Group(); prop.position.z = 4.85; g.add(prop);
+  const blade = new THREE.Mesh(GEO.box, mat(0x333333)); blade.scale.set(0.25, 3.6, 0.08);
+  const blade2 = blade.clone(); blade2.rotation.z = Math.PI / 2; prop.add(blade, blade2);
+  const wing = new THREE.Mesh(GEO.box, paint); wing.scale.set(12, 0.25, 2.2); wing.position.set(0, -0.3, 0.6); g.add(wing);
+  for (const s of [-1, 1]) {
+    const tip = new THREE.Mesh(GEO.box, white); tip.scale.set(1.4, 0.27, 2.22); tip.position.set(s * 5.3, -0.3, 0.6); g.add(tip);
+  }
+  const fin = new THREE.Mesh(GEO.box, paint); fin.scale.set(0.2, 2, 1.6); fin.position.set(0, 1, -3.1); g.add(fin);
+  const tailWing = new THREE.Mesh(GEO.box, paint); tailWing.scale.set(4.2, 0.2, 1.2); tailWing.position.set(0, 0.1, -3.1); g.add(tailWing);
+  const canopy = new THREE.Mesh(GEO.sphere, mat(0xbfefff, { transparent: true, opacity: 0.55 }));
+  canopy.scale.set(0.7, 0.65, 1.2); canopy.position.set(0, 0.8, 1.0); g.add(canopy);
+  const head = new THREE.Mesh(GEO.sphere, mat(0xffcc99)); head.scale.setScalar(0.38); head.position.set(0, 0.95, 1.0); g.add(head);
+  const helmet = new THREE.Mesh(GEO.sphere, mat(0x2b2b2b)); helmet.scale.set(0.42, 0.25, 0.42); helmet.position.set(0, 1.18, 1.0); g.add(helmet);
+  g.traverse(o => { o.castShadow = true; });
+  g.scale.setScalar(CONFIG.enemySize);
+  return { group: g, prop, paint };
+}
+
+function spawnEnemy() {
+  const st = enemyStats();
+  const e = Object.assign(makeEnemyModel(st.color), {
+    x: 0, y: CONFIG.planeAltitude + rand(-5, 7), z: plane.z - 330,
+    baseX: clamp(plane.x + rand(-30, 30), -city.halfW - 50, city.halfW + 50),
+    hp: st.hp, maxHp: st.hp, speed: st.speed * rand(0.9, 1.15),
+    fireEvery: st.fireEvery, fireTimer: rand(0.3, 1.0),
+    weave: rand(5, 13), weaveSpeed: rand(0.6, 1.2), phase: rand(0, 6),
+    falling: false, fallTime: 0, flash: 0,
+  });
+  e.x = e.baseX;
+  e.barCanvas = document.createElement('canvas'); e.barCanvas.width = 128; e.barCanvas.height = 24;
+  e.barTex = new THREE.CanvasTexture(e.barCanvas);
+  e.bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: e.barTex, depthWrite: false }));
+  e.bar.scale.set(8, 1.5, 1); e.bar.position.y = 3.4;
+  e.group.add(e.bar);
+  drawHealthBar(e);
+  e.group.position.set(e.x, e.y, e.z);
+  scene.add(e.group);
+  enemies.push(e);
+}
+
+function removeEnemy(e) {
+  scene.remove(e.group);
+  e.group.traverse(o => { if (o.material) o.material.dispose(); });
+  e.barTex.dispose();
+}
+function clearEnemies() {
+  enemies.forEach(removeEnemy); enemies = [];
+  enemyBullets.concat(myBullets).forEach(b => scene.remove(b.mesh));
+  enemyBullets = []; myBullets = [];
+}
+
+function makeBulletMesh(enemy) {
+  const m = new THREE.Mesh(GEO.sphere, enemy ? BULLET_MAT.enemy : BULLET_MAT.mine);
+  m.scale.set(enemy ? 0.45 : 0.22, enemy ? 0.45 : 0.22, enemy ? 1.8 : 1.6);
+  if (enemy) { const glow = new THREE.Mesh(GEO.sphere, BULLET_MAT.enemyGlow); glow.scale.set(2.2, 2.2, 1.4); m.add(glow); }
+  scene.add(m);
+  return m;
+}
+
+function enemyShoot(e) {
+  const from = new THREE.Vector3(e.x, e.y, e.z + 5 * CONFIG.enemySize);
+  const w = CONFIG.enemyAimWobble;
+  // aim where you WILL be when the bullet arrives (you keep flying forward)
+  const t = Math.max(0, plane.z - from.z) / (CONFIG.enemyBulletSpeed + CONFIG.planeSpeed);
+  const target = new THREE.Vector3(plane.x + rand(-w, w), CONFIG.planeAltitude + rand(-w / 2, w / 2), plane.z - CONFIG.planeSpeed * t);
+  const vel = target.sub(from).normalize().multiplyScalar(CONFIG.enemyBulletSpeed);
+  const mesh = makeBulletMesh(true);
+  mesh.position.copy(from); mesh.lookAt(from.clone().add(vel));
+  enemyBullets.push({ mesh, pos: from, vel, life: 5 });
+  flash(from.x, from.y, from.z, 0xffd54f, 1.6, 0.15);
+  Sound.enemyShot();
+}
+
+// your little pistol: shoots towards where you tapped (and helps aim if you tapped near an enemy)
+function firePistol(sx, sy, aimRadius = CONFIG.autoAim) {
+  if (fireCooldown > 0) return;
+  fireCooldown = CONFIG.pistolCooldown;
+  camera.updateMatrixWorld();
+  const origin = new THREE.Vector3(0.35, -0.55, -3.3).applyMatrix4(camera.matrixWorld);
+  let target = null, best = aimRadius;
+  for (const e of enemies) {
+    if (e.falling) continue;
+    const v = new THREE.Vector3(e.x, e.y, e.z).project(camera);
+    if (v.z > 1) continue;
+    const d = Math.hypot((v.x + 1) / 2 * window.innerWidth - sx, (1 - v.y) / 2 * window.innerHeight - sy);
+    if (d < best) { best = d; target = e; }
+  }
+  let dir;
+  if (target) {
+    const t = Math.max(0, origin.z - target.z) / (CONFIG.pistolSpeed + target.speed);
+    // aim where the enemy WILL be (it flies towards you and weaves side to side)
+    const futureX = target.baseX + Math.sin((time + t) * target.weaveSpeed + target.phase) * target.weave;
+    dir = new THREE.Vector3(futureX, target.y, target.z + target.speed * t).sub(origin).normalize();
+  } else {
+    raycaster.setFromCamera(new THREE.Vector2(sx / window.innerWidth * 2 - 1, -(sy / window.innerHeight) * 2 + 1), camera);
+    dir = raycaster.ray.direction.clone();
+  }
+  const vel = dir.multiplyScalar(CONFIG.pistolSpeed);
+  const mesh = makeBulletMesh(false);
+  mesh.position.copy(origin); mesh.lookAt(origin.clone().add(vel));
+  myBullets.push({ mesh, pos: origin, vel, life: 1.6 });
+  Sound.pew();
+}
+
+// shortest distance from point p to the line from a to b (so fast bullets can't skip through a plane)
+function segDist(a, b, p) {
+  const ab = b.clone().sub(a), len2 = ab.lengthSq();
+  const t = len2 ? clamp(p.clone().sub(a).dot(ab) / len2, 0, 1) : 0;
+  return a.clone().addScaledVector(ab, t).distanceTo(p);
+}
+
+function hitEnemy(e) {
+  e.hp = Math.max(0, e.hp - CONFIG.pistolDamage);
+  e.flash = 0.12;
+  drawHealthBar(e);
+  flash(e.x, e.y, e.z + 2, 0xffffff, 1.5, 0.15);
+  Sound.tink();
+  if (e.hp <= 0) shootDown(e);
+}
+
+function shootDown(e) {
+  e.falling = true; e.bar.visible = false;
+  explosion(e.x, e.y, e.z, false);
+  wordSprite(pickOne(['GOTCHA!', 'BONK!', 'ZOINKS!', 'BYE BYE!']), e.x, e.y + 5, e.z, 7);
+  Sound.boom(false); Sound.planeDown();
+  planesDowned++;
+  addPoints(CONFIG.pointsPlaneDown, { x: e.x, y: e.y + 1, z: e.z }, 6);
+  if (planesDowned % CONFIG.heartEvery === 0 && hearts < CONFIG.planeHealth) { hearts++; popText('+1 ❤️', '#ff4f8b'); }
+}
+let planesDowned = 0;
+
+function hurtPlayer(by) {
+  if (hurtTimer > 0 || state !== 'play') return;
+  hearts = Math.max(0, hearts - 1);
+  stats.hurt++;
+  hurtTimer = 1.0; shake = Math.max(shake, 0.8);
+  const h = $('hurt'); h.style.transition = 'none'; h.style.opacity = 1;
+  requestAnimationFrame(() => { h.style.transition = 'opacity 0.5s'; h.style.opacity = 0; });
+  Sound.ouch();
+  if (hearts <= 0) {
+    explosion(plane.x, CONFIG.planeAltitude - 1, plane.z - 7, true);
+    wordSprite('OOPS!', plane.x, CONFIG.planeAltitude + 2, plane.z - 20, 8);
+    Sound.boom(true);
+    endLevel('lose', by === 'tank' ? 'tanks' : 'shot');
+  } else popText('Ouch!', '#ff1744');
+}
+
+function updateEnemies(dt, prevPlaneZ) {
+  const st = enemyStats();
+  const alt = CONFIG.planeAltitude;
+  // new enemies (not right at the end of a pass)
+  spawnTimer -= dt;
+  if (spawnTimer <= 0 && enemies.filter(e => !e.falling).length < st.max && plane.z > -city.halfD + 60) {
+    spawnEnemy();
+    spawnTimer = st.spawnEvery * rand(0.8, 1.2);
+  }
+
+  for (const e of enemies) {
+    if (e.falling) {                                   // spinning down with a smoke trail
+      e.fallTime += dt;
+      e.y -= (8 + e.fallTime * 28) * dt; e.z += e.speed * 0.5 * dt;
+      e.group.rotation.z += dt * 7; e.group.rotation.x = 0.7;
+      if (Math.random() < dt * 25) smokePuff(e.x, e.y, e.z);
+      if (e.y < 2 || e.fallTime > 4) { explosion(e.x, Math.max(e.y, 1), e.z, false); e.dead = true; }
+    } else {
+      e.z += e.speed * dt;
+      e.x = e.baseX + Math.sin(time * e.weaveSpeed + e.phase) * e.weave;
+      e.group.rotation.z = -Math.cos(time * e.weaveSpeed + e.phase) * 0.4;   // tilt while weaving
+      const dz = plane.z - e.z;
+      e.fireTimer -= dt;
+      if (e.fireTimer <= 0 && dz > 30 && dz < 320) { enemyShoot(e); e.fireTimer = e.fireEvery * rand(0.8, 1.3); }
+      if (Math.abs(dz) < 4 && Math.hypot(e.x - plane.x, e.y - alt) < 4 * CONFIG.enemySize) { hurtPlayer(); shootDown(e); }   // crash!
+      if (dz < -40) e.dead = true;                     // zoomed past behind you
+    }
+    e.prop.rotation.z += dt * 40;
+    e.flash -= dt;
+    e.paint.emissive.setHex(e.flash > 0 ? 0xffffff : 0x000000);
+    e.group.position.set(e.x, e.y, e.z);
+  }
+  enemies = enemies.filter(e => { if (e.dead) removeEnemy(e); return !e.dead; });
+
+  // enemy bullets: did one reach you?
+  for (const b of enemyBullets) {
+    const before = b.pos.z - prevPlaneZ;
+    b.pos.addScaledVector(b.vel, dt); b.life -= dt;
+    b.mesh.position.copy(b.pos);
+    if (before < 0 && b.pos.z - plane.z >= 0) {
+      if (Math.hypot(b.pos.x - plane.x, b.pos.y - alt) < CONFIG.planeHitSize) { b.dead = true; hurtPlayer(); }
+    }
+    if (b.life <= 0 || b.pos.z > plane.z + 30) b.dead = true;
+  }
+  // your bullets: did one hit an enemy?
+  for (const b of myBullets) {
+    const prev = b.pos.clone();
+    b.pos.addScaledVector(b.vel, dt); b.life -= dt;
+    b.mesh.position.copy(b.pos);
+    for (const e of enemies) {
+      if (e.falling) continue;
+      if (segDist(prev, b.pos, new THREE.Vector3(e.x, e.y, e.z)) < CONFIG.enemyHitSize) { b.dead = true; hitEnemy(e); break; }
+    }
+    if (b.life <= 0) b.dead = true;
+  }
+  const keep = b => { if (b.dead) scene.remove(b.mesh); return !b.dead; };
+  enemyBullets = enemyBullets.filter(keep);
+  myBullets = myBullets.filter(keep);
+}
+
+// =====================================================================
+//  TANKS  (they guard Doom Scrolls and shoot at your bombs!)
+// =====================================================================
+let tanks = [], tankShells = [];
+const SHELL_MAT = {
+  core: new THREE.MeshBasicMaterial({ color: 0x7dff4f }),
+  glow: new THREE.MeshBasicMaterial({ color: 0xc8ff6b, transparent: true, opacity: 0.45, depthWrite: false }),
+};
+function tankStats() {
+  const L = level - 1;
+  return {
+    count: Math.min(CONFIG.maxTanks, CONFIG.tanksLevel1 + L * CONFIG.tanksPerLevel),
+    fireEvery: Math.max(1.2, CONFIG.tankFireEvery - L * 0.15),
+  };
+}
+
+// a chunky cartoon tank, pointing towards +z, with a little driver popping out
+const TANK_WHEEL = new THREE.CylinderGeometry(0.5, 0.5, 1.15, 10);
+function makeTankModel() {
+  const g = new THREE.Group();
+  g.scale.setScalar(1.35);   // chunky, so you can spot them from up high
+  const paint = mat(0x3f6fd8), light = mat(0x6f95ee), dark = mat(0x2b2b33);
+  const hull = new THREE.Mesh(GEO.box, paint); hull.scale.set(4.2, 1.4, 6); hull.position.y = 1.4; g.add(hull);
+  const front = new THREE.Mesh(GEO.box, light); front.scale.set(4.0, 0.9, 0.8); front.position.set(0, 1.5, 3.1); front.rotation.x = 0.5; g.add(front);
+  for (const s of [-1, 1]) {
+    const track = new THREE.Mesh(GEO.box, dark); track.scale.set(1.1, 1.3, 6.6); track.position.set(s * 2.3, 0.85, 0); g.add(track);
+    for (let i = -2; i <= 2; i++) {
+      const wheel = new THREE.Mesh(TANK_WHEEL, dark);
+      wheel.rotation.z = Math.PI / 2; wheel.position.set(s * 2.3, 0.75, i * 1.3); g.add(wheel);
+    }
+  }
+  const turret = new THREE.Group(); turret.position.y = 2.2; g.add(turret);
+  const dome = new THREE.Mesh(GEO.sphere, light); dome.scale.set(1.7, 0.95, 1.9); turret.add(dome);
+  const gun = new THREE.Group(); gun.position.set(0, 0.35, 0.6); turret.add(gun);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 4.2, 10), dark);
+  barrel.rotation.x = Math.PI / 2; barrel.position.z = 2.1; gun.add(barrel);
+  const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.5, 10), dark);
+  tip.rotation.x = Math.PI / 2; tip.position.z = 4.1; gun.add(tip);
+  const head = new THREE.Mesh(GEO.sphere, mat(0xffcc99)); head.scale.setScalar(0.45); head.position.set(-0.6, 1.05, -0.7); turret.add(head);
+  const helmet = new THREE.Mesh(GEO.sphere, mat(0x2f8c34)); helmet.scale.set(0.5, 0.3, 0.5); helmet.position.set(-0.6, 1.3, -0.7); turret.add(helmet);
+  hull.castShadow = dome.castShadow = true;
+  return { group: g, turret, gun, paint, light };
+}
+
+function spawnTanks() {
+  tanks = []; tankShells = [];
+  const st = tankStats();
+  const roads = city.roadXs.map(c => ({ axis: 'z', c })).concat(city.roadZs.map(c => ({ axis: 'x', c })));
+  for (let i = 0; i < st.count; i++) {
+    const road = roads[i % roads.length];
+    const m = makeTankModel();
+    const lim = (road.axis === 'z' ? city.halfD : city.halfW) - 5;
+    const t = Object.assign(m, {
+      axis: road.axis, lane: road.c, pos: rand(-lim, lim), lim, dir: Math.random() < 0.5 ? 1 : -1,
+      speed: CONFIG.tankSpeed * rand(0.8, 1.2), fireTimer: rand(0.5, st.fireEvery), fireEvery: st.fireEvery, dead: false, x: 0, z: 0, yaw: 0,
+    });
+    placeTank(t);
+    cityGroup.add(t.group);
+    tanks.push(t);
+  }
+}
+function placeTank(t) {
+  if (t.axis === 'z') { t.x = t.lane; t.z = t.pos; t.yaw = t.dir > 0 ? 0 : Math.PI; }
+  else { t.x = t.pos; t.z = t.lane; t.yaw = t.dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
+  t.group.position.set(t.x, 0.2, t.z);
+  t.group.rotation.y = t.yaw;
+}
+// point the turret and barrel at a spot in the sky
+function aimTank(t, target) {
+  const dx = target.x - t.x, dz = target.z - t.z, dy = target.y - 3;
+  t.turret.rotation.y = Math.atan2(dx, dz) - t.yaw;
+  t.gun.rotation.x = -Math.atan2(dy, Math.hypot(dx, dz));
+}
+
+function tankFire(t, aim, aimAt) {
+  const from = new THREE.Vector3(t.x, 3.5, t.z);
+  const w = CONFIG.tankAimWobble;
+  aim.x += rand(-w, w); aim.y += rand(-w, w) * 0.5; aim.z += rand(-w, w);
+  const vel = aim.clone().sub(from).normalize().multiplyScalar(CONFIG.tankShellSpeed);
+  const mesh = new THREE.Mesh(GEO.sphere, SHELL_MAT.core);
+  mesh.scale.setScalar(0.55);
+  const glow = new THREE.Mesh(GEO.sphere, SHELL_MAT.glow); glow.scale.setScalar(2); mesh.add(glow);
+  mesh.position.copy(from);
+  scene.add(mesh);
+  tankShells.push({ mesh, pos: from, vel, life: 3, aimAt });
+  flash(from.x, from.y, from.z, 0xfff36b, 2, 0.15);
+  Sound.tankShot();
+}
+
+// where will the falling bombs be when a shell from (x, z) gets there?
+function groupVel(g) {
+  return g.ai ? { x: g.vx, z: g.vz } : { x: steer.x * CONFIG.bombSteerSpeed, z: steer.z * CONFIG.bombSteerSpeed };
+}
+function leadOnGroup(x, z, speed) {
+  const v = groupVel(group), fs = fallSpeed(group);
+  let T = 0;
+  for (let i = 0; i < 4; i++) T = Math.hypot(group.x + v.x * T - x, group.y - fs * T - 3.5, group.z + v.z * T - z) / speed;
+  return new THREE.Vector3(group.x + v.x * T, group.y - fs * T, group.z + v.z * T);
+}
+
+// how big the bunch of falling bombs is (so shells can hit it)
+function groupRadius(g) { return [1.25, 1.25, 3.2][weaponTier] * Math.sqrt(Math.min(g.count, bombPool.length)) + 1.5; }
+
+function updateTanks(dt) {
+  const st = tankStats();
+  const alt = CONFIG.planeAltitude;
+  const planeExposed = phase === 'fly' && dropsLeft <= 0;   // no bombs left = the tanks can shoot the plane!
+  for (const t of tanks) {
+    if (t.dead) {
+      if (Math.random() < dt * 2) smokePuff(t.x + rand(-1, 1), 3, t.z + rand(-1, 1));
+      continue;
+    }
+    if (t.player) continue;   // you drive this one!
+    t.pos += t.dir * t.speed * dt;
+    if (Math.abs(t.pos) > t.lim) { t.pos = clamp(t.pos, -t.lim, t.lim); t.dir *= -1; }
+    placeTank(t);
+
+    let target = null;
+    if ((phase === 'bomb' || phase === 'defend') && group && group.y < alt - 8) {
+      target = leadOnGroup(t.x, t.z, CONFIG.tankShellSpeed);
+    } else if (planeExposed) {
+      let T = 0;   // work out where the plane will be when the shell gets there
+      for (let i = 0; i < 4; i++) T = Math.hypot(plane.x - t.x, alt - 3.5, plane.z - CONFIG.planeSpeed * T - t.z) / CONFIG.tankShellSpeed;
+      target = new THREE.Vector3(plane.x, alt, plane.z - CONFIG.planeSpeed * T);
+    }
+    if (target) aimTank(t, target); else t.turret.rotation.y += dt * 0.4;
+    t.fireTimer -= dt;
+    const range = planeExposed ? CONFIG.tankPlaneRange : CONFIG.tankRange;
+    if (target && t.fireTimer <= 0 && Math.hypot(target.x - t.x, target.z - t.z) < range) {
+      tankFire(t, target, planeExposed ? 'plane' : 'bombs');
+      t.fireTimer = t.fireEvery * rand(0.8, 1.25) / (planeExposed ? CONFIG.tankPlaneFireFaster : 1);
+    }
+  }
+
+  for (const sh of tankShells) {
+    const prev = sh.pos.clone();
+    sh.pos.addScaledVector(sh.vel, dt); sh.life -= dt;
+    sh.mesh.position.copy(sh.pos);
+    if (sh.aimAt === 'bombs') {
+      if (!group) sh.life = 0;
+      else if (segDist(prev, sh.pos, new THREE.Vector3(group.x, group.y, group.z)) < groupRadius(group) + 1) {
+        sh.dead = true;
+        const lost = Math.min(group.count, CONFIG.tankShotKills);
+        group.count -= lost;
+        flash(sh.pos.x, sh.pos.y, sh.pos.z, 0x7dff4f, 3, 0.3);
+        wordSprite(pickOne(['POP!', 'PLINK!', 'ZAP!']), sh.pos.x, sh.pos.y + 2, sh.pos.z, 4);
+        if (!group.tankWarned && !group.ai) { group.tankWarned = true; popText('Tanks are shooting your bombs!', '#2b6be0'); }
+        Sound.bombPopped();
+      } else if (sh.pos.y > group.y + 8) sh.life = 0;
+    } else if (sh.aimAt === 'player') {
+      if (group && segDist(prev, sh.pos, new THREE.Vector3(group.x, group.y, group.z)) < groupRadius(group) + 1.5) {
+        sh.dead = true;
+        const lost = Math.min(group.count, CONFIG.defendShellPops);
+        group.count -= lost;
+        stats.popped += lost;
+        addPoints(lost * CONFIG.pointsBombPopped, { x: sh.pos.x, y: sh.pos.y + 6, z: sh.pos.z }, 7);
+        flash(sh.pos.x, sh.pos.y, sh.pos.z, 0xffd600, 3.5, 0.3);
+        wordSprite(pickOne(['POP!', 'GOT IT!', 'ZAP!', 'BLAM!']), sh.pos.x, sh.pos.y + 2, sh.pos.z, 5);
+        Sound.bombPopped();
+      } else if (bomber && !bomber.falling && segDist(prev, sh.pos, new THREE.Vector3(bomber.x, bomber.y, bomber.z)) < CONFIG.enemyHitSize * 1.2) {
+        sh.dead = true;
+        hitBomber();
+      } else if (sh.pos.y > 230) sh.life = 0;
+    } else if (sh.aimAt === 'plane') {
+      if (segDist(prev, sh.pos, new THREE.Vector3(plane.x, alt, plane.z)) < CONFIG.planeHitSize + 1) { sh.dead = true; hurtPlayer('tank'); }
+      else if (sh.pos.y > alt + 10) sh.life = 0;
+    }
+    if (!sh.dead && sh.life <= 0) {              // the shell runs out and goes "pop" in a little puff
+      sh.dead = true;
+      if (sh.pos.y > 5) smokePuff(sh.pos.x, sh.pos.y, sh.pos.z);
+    }
+  }
+  tankShells = tankShells.filter(sh => { if (sh.dead) scene.remove(sh.mesh); return !sh.dead; });
+}
+
+// a bomb landed: bust any tank it was close enough to
+function bustTanksNear(x, z, blast) {
+  for (const t of tanks) {
+    if (t.dead || Math.hypot(t.x - x, t.z - z) > blast + CONFIG.tankBustSize) continue;
+    if (t.player) { wordSprite('BONK!', t.x, 12, t.z, 6); continue; }   // your own tank is extra tough
+    t.dead = true;
+    explosion(t.x, 3, t.z, true);
+    wordSprite('TANK BUSTED!', t.x, 14, t.z, 9);
+    if (mode === 'bomb') { addPoints(CONFIG.pointsTankBusted, { x: t.x, y: 8, z: t.z }, 7); stats.tankHit = true; }
+    Sound.boom(true);
+    shake = Math.max(shake, 1.2);
+    t.paint.color.setHex(0x3a3a3a); t.light.color.setHex(0x555555);
+    t.turret.rotation.z = 0.5; t.gun.rotation.x = 0.4;
+  }
+}
+function clearTankShells() { tankShells.forEach(sh => scene.remove(sh.mesh)); tankShells = []; }
+
+// =====================================================================
+//  GAME STATE
+// =====================================================================
+// =====================================================================
+//  POINTS & HIGH SCORES
+// =====================================================================
+let score = 0, scoreAtLevelStart = 0, runId = 0, lastSavedRank = 0;
+const stats = {};
+function resetStats() { Object.assign(stats, { time: 0, drops: 0, goodDrops: 0, dropHit: false, hurt: 0, dropKills: 0, popped: 0 }); }
+resetStats();
+function newRun() { score = 0; runId = Date.now(); lastSavedRank = 0; }
+const fmt = n => Math.round(n).toLocaleString('en-US');
+
+const pointTexCache = {};
+function pointSprite(text, x, y, z, size = 6) {        // a floating "+100" in the 3D world
+  if (!pointTexCache[text]) pointTexCache[text] = textTexture([text], { w: 384, h: 160, font: 120, fg: '#fff36b', stroke: '#1d1d2b', strokeW: 18 });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: pointTexCache[text], transparent: true, depthWrite: false, depthTest: false }));
+  s.position.set(x, y, z);
+  addParticle(s, { life: 1.2, max: 1.2, s0: size * 0.5, s1: size, aspect: 2.4, vel: new THREE.Vector3(0, 9, 0) });
+}
+function addPoints(n, where, size) {
+  if (!n || state !== 'play') return;
+  score += n;
+  if (where) pointSprite('+' + n, where.x, where.y, where.z, size);
+  const el = $('hudScore');
+  el.textContent = '⭐ ' + fmt(score);
+  el.classList.add('bump'); clearTimeout(addPoints.t); addPoints.t = window.setTimeout(() => el.classList.remove('bump'), 130);
+}
+
+// high scores live in this browser (each device keeps its own list)
+const HS_KEY = 'bombDropping.highScores', NAME_KEY = 'bombDropping.name';
+function loadScores() { try { return JSON.parse(localStorage.getItem(HS_KEY)) || []; } catch (e) { return []; } }
+function saveScores(list) { try { localStorage.setItem(HS_KEY, JSON.stringify(list)); } catch (e) {} }
+function lastName() { try { return localStorage.getItem(NAME_KEY) || 'Player'; } catch (e) { return 'Player'; } }
+// put this run on the list (or raise its score); returns its place (1 = top), or 0 if it didn't make the list
+function recordScore() {
+  if (score <= 0) return 0;
+  let list = loadScores();
+  let me = list.find(e => e.id === runId);
+  if (!me) { me = { id: runId, name: lastName(), score: 0, level: 0 }; list.push(me); }
+  me.score = Math.max(me.score, score); me.level = Math.max(me.level, level);
+  list.sort((a, b) => b.score - a.score);
+  list = list.slice(0, CONFIG.highScoreCount);
+  saveScores(list);
+  const rank = list.findIndex(e => e.id === runId) + 1;
+  return rank;
+}
+function renameRun(name) {
+  name = name.trim().slice(0, 12) || 'Player';
+  const list = loadScores(), me = list.find(e => e.id === runId);
+  if (me) { me.name = name; saveScores(list); }
+  try { localStorage.setItem(NAME_KEY, name); } catch (e) {}
+}
+// "Score: 1,234" plus a high-score line with a name box, on an end screen
+function showScoreLines(scoreId, hsId) {
+  const rank = recordScore();
+  $(scoreId).textContent = `Score: ${fmt(score)}`;
+  const hs = $(hsId);
+  if (!rank) { const top = loadScores()[0]; hs.textContent = top ? `High score: ${fmt(top.score)} (${top.name})` : ''; return; }
+  const isNew = rank !== lastSavedRank;
+  lastSavedRank = rank;
+  hs.innerHTML = `<span class="${isNew ? 'hsnew' : ''}">🏆 ${rank === 1 ? 'NEW BEST SCORE!' : `High score #${rank}!`}</span> Name: <input id="${hsId}Name" maxlength="12" autocomplete="off" enterkeyhint="done">`;
+  const inp = $(hsId + 'Name');
+  inp.value = (loadScores().find(e => e.id === runId) || {}).name || lastName();
+  inp.addEventListener('input', () => renameRun(inp.value));
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); });
+  inp.addEventListener('focus', () => inp.select());
+}
+function showScoresScreen() {
+  const list = loadScores();
+  $('scoresList').innerHTML = list.length
+    ? `<table class="hstable">${list.map((e, i) => `<tr class="${e.id === runId ? 'me' : ''}"><td>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1) + '.'}</td><td></td><td class="n">${fmt(e.score)}</td><td>Lv ${e.level}</td></tr>`).join('')}</table>`
+    : '<p class="hsempty">No high scores yet. Go flatten Doom Scrolls! 💣</p>';
+  [...$('scoresList').querySelectorAll('tr')].forEach((tr, i) => { tr.children[1].textContent = list[i].name; });   // names as plain text
+  $('scoresScreen').classList.remove('hidden');
+}
+function updateBestLine() {
+  const top = loadScores()[0];
+  $('bestLine').textContent = top ? `🏆 Best: ${fmt(top.score)} — ${top.name}` : '';
+}
+// the list of bonuses on the win screen
+function showTally(rows) {
+  $('winTally').innerHTML = rows.map(([label, n], i) => {
+    const cls = i === rows.length - 1 ? ' total' : '', d = `style="animation-delay:${0.35 + i * 0.22}s"`;
+    return `<span class="${cls}" ${d}>${label}</span><span class="n${cls}" ${d}>+${fmt(n)}</span>`;
+  }).join('');
+}
+function goToMenu() {
+  state = 'title'; phase = 'fly';
+  setMode('bomb');
+  clearEnemies(); clearTankShells(); hideAllBombs();
+  group = null; fallingBombs = []; playerTank = null;
+  particles.forEach(p => { scene.remove(p.obj); p.obj.material.dispose(); }); particles = [];
+  buildCity(1); tanks = [];
+  hoopGroup.clear(); hoops = [];
+  cockpit.visible = false;
+  Sound.setEngine(false);
+  ['winScreen', 'loseScreen', 'helpScreen', 'scoresScreen'].forEach(id => $(id).classList.add('hidden'));
+  $('hud').classList.add('hidden');
+  $('titleScreen').classList.remove('hidden');
+  updateBestLine();
+}
+
+let state = 'title';      // 'title', 'play', 'win', 'lose'
+let phase = 'fly';        // while playing: 'fly', 'bomb', 'impact', 'busy' (or 'defend')
+let mode = 'bomb';        // 'bomb' = flying the plane, 'defend' = driving the tanks
+let onNext = () => startLevel(level + 1), onRetry = () => startLevel(level);
+const retry = fn => () => { score = scoreAtLevelStart; fn(); };   // trying a level again takes away the points from the try   // what the end-screen buttons do
+let level = 1, time = 0, dropsLeft = 0, shake = 0, impactTimer = 0, fireworkTimer = 0;
+const plane = { x: 0, z: 0, targetX: 0 };
+let group = null;           // the falling group of bombs
+let fallingBombs = [];      // single bombs spreading out to land
+let weaponTier = 0;          // 0 = Bomb, 1 = Missile, 2 = Nuke (every drop starts as Bombs)
+let megaShown = false, lastMegaFlash = 0;
+const lookTarget = new THREE.Vector3();
+const steer = { x: 0, z: 0, hold: 0 };
+const pointer = { down: false, x: 0, y: 0, lastX: 0 };
+
+function maxDrops() { return CONFIG.dropsPerLevel + (level - 1) * CONFIG.extraDropsPerLevel; }
+
+function startLevel(lv) {
+  level = lv;
+  scoreAtLevelStart = score; resetStats();
+  setMode('bomb');
+  particles.forEach(p => { scene.remove(p.obj); p.obj.material.dispose(); }); particles = [];
+  buildCity(lv);
+  makeHoops();
+  hideAllBombs();
+  group = null; fallingBombs = [];
+  dropsLeft = maxDrops();
+  weaponTier = 0;
+  clearEnemies();
+  hearts = CONFIG.planeHealth; hurtTimer = 0; spawnTimer = 2.5; planesDowned = 0;
+  spawnTanks();
+  plane.x = plane.targetX = 0;
+  plane.z = city.halfD + 200;
+  state = 'play'; phase = 'fly';
+  cockpit.visible = true;
+  ['titleScreen', 'winScreen', 'loseScreen', 'helpScreen', 'scoresScreen'].forEach(id => $(id).classList.add('hidden'));
+  $('hudScore').textContent = '⭐ ' + fmt(score);
+  $('hud').classList.remove('hidden');
+  Sound.setEngine(true);
+  buildDropIcons();
+}
+
+// quick white flash between camera views
+function fadeThen(fn) {
+  $('fade').style.opacity = 1;
+  setTimeout(() => { fn(); $('fade').style.opacity = 0; }, 260);
+}
+
+function inDropRange() {
+  return Math.abs(plane.x) < city.halfW + 10 && Math.abs(plane.z) < city.halfD + 10;
+}
+function canDrop() { return state === 'play' && phase === 'fly' && dropsLeft > 0 && inDropRange(); }
+
+function dropBombs() {
+  if (!canDrop()) return;
+  dropsLeft--;
+  stats.dropKills = 0; stats.drops++; stats.dropHit = false;
+  buildDropIcons();
+  group = { x: plane.x, z: plane.z, y: CONFIG.planeAltitude - 5, count: CONFIG.bombsPerDrop };
+  weaponTier = 0; megaShown = false;
+  refreshTierLabels(0);
+  phase = 'bomb';
+  steer.x = steer.z = steer.hold = 0;
+  enemyBullets.forEach(b => scene.remove(b.mesh)); enemyBullets = [];
+  cockpit.visible = false;
+  Sound.setEngine(false); Sound.whoosh(); Sound.drop();
+  // jump the camera to just above the bombs
+  camera.position.set(group.x, group.y + 12, group.z + 4);
+  lookTarget.set(group.x, group.y - 30, group.z - 8);
+  camera.lookAt(lookTarget);
+  $('fade').style.transition = 'none'; $('fade').style.opacity = 0.8;
+  requestAnimationFrame(() => { $('fade').style.transition = 'opacity 0.4s'; $('fade').style.opacity = 0; });
+}
+
+function applyHoop(h) {
+  h.used = true; h.flash = 1;
+  h.ring.material = HOOP_MAT.used;
+  h.label.material.opacity = 0.35;
+  if (isTierHoop(h.op)) return applyTierHoop(h);
+  const before = group.count;
+  let after = before;
+  if (h.op === 'x') after = before * h.value;
+  if (h.op === '+') after = before + h.value;
+  if (h.op === '-') after = before - h.value;
+  if (h.op === '/') after = Math.floor(before / h.value);
+  after = clamp(after, 0, CONFIG.maxBombs);
+  group.count = after;
+  if (h.good) Sound.good(); else Sound.bad();
+  if (h.good && !group.ai) addPoints(CONFIG.pointsGoodHoop);
+  popText(`${before} → ${after}`, h.good ? '#12a845' : '#e8331a');
+  for (let i = 0; i < 14; i++) {
+    const s = new THREE.Mesh(GEO.spark, new THREE.MeshBasicMaterial({ color: h.good ? pickOne([0xfff36b, 0x76ff03, 0x4fe3ff]) : pickOne([0xff5252, 0xff9100]), transparent: true }));
+    const a = i / 14 * Math.PI * 2;
+    s.position.set(h.x + Math.cos(a) * CONFIG.hoopSize, h.y, h.z + Math.sin(a) * CONFIG.hoopSize);
+    addParticle(s, { life: 0.7, vel: new THREE.Vector3(Math.cos(a) * 10, 8, Math.sin(a) * 10), gravity: 20, s0: 0.9, s1: 0.1, fade: false });
+  }
+}
+
+function applyTierHoop(h) {
+  const before = weaponTier, after = tierAfter(h.op, before);
+  const W = CONFIG.weapons[after];
+  if (h.op === 'up') {
+    if (after === before) { popText(`Already ${W.name.toUpperCase()}! ${W.icon}`, '#c48a00'); Sound.good(); }
+    else { popText(`UPGRADE! ${W.name.toUpperCase()} ${W.icon}`, '#e0a000'); Sound.upgrade(); if (!group.ai) addPoints(CONFIG.pointsUpgrade); }
+  } else {
+    if (after === before) { popText(`Still ${W.name.toUpperCase()} ${W.icon}`, '#7b1fa2'); Sound.bad(); }
+    else { popText(`Downgrade... ${W.name.toUpperCase()} ${W.icon}`, '#7b1fa2'); Sound.downgrade(); }
+  }
+  weaponTier = after;
+  refreshTierLabels(weaponTier);
+  for (let i = 0; i < 20; i++) {
+    const s = new THREE.Mesh(GEO.spark, new THREE.MeshBasicMaterial({ color: h.op === 'up' ? pickOne([0xffd600, 0xffffff, 0xffa000]) : pickOne([0xa64dff, 0x6a1b9a]), transparent: true }));
+    const a = i / 20 * Math.PI * 2;
+    s.position.set(h.x + Math.cos(a) * CONFIG.hoopSize, h.y, h.z + Math.sin(a) * CONFIG.hoopSize);
+    addParticle(s, { life: 0.9, vel: new THREE.Vector3(Math.cos(a) * 12, 10, Math.sin(a) * 12), gravity: 20, s0: 1.1, s1: 0.1, fade: false });
+  }
+}
+
+function popText(text, color) {
+  const el = $('pop');
+  el.textContent = text; el.style.color = color;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+}
+
+// the group has passed the hoops: spread the bombs out so they land in a circle
+function scatterGroup() {
+  const n = Math.min(group.count, bombPool.length);
+  const k = spreadStep(n, weaponTier);
+  targetRing.visible = false;
+  // Smart bombs: share the bombs out over the standing buildings near where you aimed,
+  // just enough to knock each one down, so a big bunch of bombs knocks down lots of buildings.
+  const dmg = CONFIG.weapons[weaponTier].damage;
+  const reach = homingReach(n, weaponTier);
+  const near = buildings.filter(b => !b.destroyed && Math.hypot(b.x - group.x, b.z - group.z) < reach)
+    .sort((a, b) => Math.hypot(a.x - group.x, a.z - group.z) - Math.hypot(b.x - group.x, b.z - group.z));
+  const aims = [];
+  for (const b of near) {
+    const need = Math.ceil(b.hp / dmg);
+    for (let j = 0; j < need && aims.length < n; j++) aims.push({ x: b.x + rand(-b.w / 4, b.w / 4), z: b.z + rand(-b.d / 4, b.d / 4) });
+    if (aims.length >= n) break;
+  }
+  for (const t of tanks) {   // any bombs left over go after tanks in the circle
+    if (aims.length < n && !t.dead && Math.hypot(t.x - group.x, t.z - group.z) < reach) aims.push({ x: t.x, z: t.z });
+  }
+  for (let i = 0; i < n; i++) {
+    const r = k * Math.sqrt(i + 0.5), a = i * 2.39996;
+    const aim = aims[i] || { x: group.x + Math.cos(a) * r, z: group.z + Math.sin(a) * r };   // spare bombs: just spread out
+    fallingBombs.push({
+      mesh: bombPool[i],
+      x: group.x + Math.cos(a) * Math.min(r, 3), z: group.z + Math.sin(a) * Math.min(r, 3), y: group.y,
+      tx: aim.x, tz: aim.z,
+      vy: CONFIG.bombFallSpeed, tier: weaponTier,
+    });
+  }
+  impactCenter.set(group.x, 0, group.z);
+  impactHeight = weaponTier === 2 ? 95 : 62;   // pull back further to see a Nuke
+  group = null;
+  phase = mode === 'defend' ? 'defend' : 'impact';
+  impactTimer = 0;
+}
+const impactCenter = new THREE.Vector3();
+let impactHeight = 62;
+
+function buildingAt(x, z, pad) {
+  return buildings.filter(b => !b.destroyed && Math.abs(x - b.x) <= b.w / 2 + pad && Math.abs(z - b.z) <= b.d / 2 + pad);
+}
+
+function bombLands(bomb, y) {
+  const W = CONFIG.weapons[bomb.tier];
+  const hits = buildingAt(bomb.x, bomb.z, W.blast);
+  if (bomb.tier === 2) megaBoom(bomb.x, y, bomb.z);
+  else {
+    explosion(bomb.x, y, bomb.z, bomb.tier === 1 && Math.random() < 0.5);
+    if (Math.random() < 0.18) wordSprite(pickOne(['BOOM!', 'POW!', 'BAM!', 'ZAP!']), bomb.x, y + 6, bomb.z, 5);
+    Sound.boom(false);
+    shake = Math.max(shake, bomb.tier === 1 ? 0.9 : 0.6);
+  }
+  stats.tankHit = false;
+  bustTanksNear(bomb.x, bomb.z, W.blast);
+  if (mode === 'bomb' && (hits.length || stats.tankHit)) stats.dropHit = true;
+  for (const b of hits) {
+    if (mode === 'bomb') addPoints(CONFIG.pointsBuildingHit);
+    b.hp = Math.max(0, b.hp - W.damage);
+    drawHealthBar(b);
+    if (b.hp === 0) destroyBuilding(b);
+  }
+}
+
+// the NUKE: a giant rainbow flash — big and colourful, not scary
+function megaBoom(x, y, z) {
+  const cols = [0xffffff, 0xfff36b, 0xff4fa3, 0x4fe3ff, 0xb2ff59, 0xffa000, 0xb46cff];
+  cols.forEach((c, i) => flash(x, y + 2 + i, z, c, 26 - i * 2.5, 0.7 + i * 0.12));
+  for (let i = 0; i < 2; i++) {
+    const ring = new THREE.Mesh(GEO.ring, new THREE.MeshBasicMaterial({ color: i ? 0xff4fa3 : 0xffffff, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(x, y + 0.5, z);
+    addParticle(ring, { life: 0.8 + i * 0.3, max: 0.8 + i * 0.3, s0: 2, s1: 45 + i * 15 });
+  }
+  for (let i = 0; i < 30; i++) {
+    const s = new THREE.Mesh(GEO.spark, new THREE.MeshBasicMaterial({ color: pickOne(cols), transparent: true }));
+    s.position.set(x, y, z);
+    const a = rand(0, Math.PI * 2), sp = rand(15, 45);
+    addParticle(s, { life: rand(1, 1.6), vel: new THREE.Vector3(Math.cos(a) * sp, rand(25, 60), Math.sin(a) * sp), gravity: 40, s0: 2.2, s1: 0.3, fade: false });
+  }
+  shake = 2.5;
+  if (time - lastMegaFlash > 0.35) {                 // big white flash on the screen (not too often)
+    lastMegaFlash = time;
+    Sound.mega();
+    const f = $('fade'); f.style.transition = 'none'; f.style.opacity = 0.75;
+    requestAnimationFrame(() => { f.style.transition = 'opacity 0.7s'; f.style.opacity = 0; });
+  }
+  if (!megaShown) { megaShown = true; wordSprite('MEGA BOOM!', x, y + 22, z, 16); }
+}
+
+function destroyBuilding(b) {
+  b.destroyed = true;
+  const topY = buildingTop(b);
+  if (mode === 'bomb') { stats.dropKills++; addPoints(CONFIG.pointsBuildingDown, { x: b.x, y: topY + 3, z: b.z }, 8); }
+  explosion(b.x, topY * 0.6, b.z, true);
+  wordSprite(pickOne(['CRASH!', 'KABOOM!', 'WHAMMO!', 'KER-SPLAT!']), b.x, topY + 10, b.z, 10);
+  Sound.boom(true);
+  shake = 1.6;
+  b.mesh.visible = b.roof.visible = b.bar.visible = false;
+  // a pile of colourful rubble
+  for (let i = 0; i < 12; i++) {
+    const r = new THREE.Mesh(GEO.box, mat(pickOne([b.color, '#9a9a9a', '#7d7d7d', b.color])));
+    r.scale.set(rand(1.5, 4.5), rand(1, 3), rand(1.5, 4.5));
+    r.position.set(rand(-b.w / 2.5, b.w / 2.5), 0.9, rand(-b.d / 2.5, b.d / 2.5));
+    r.rotation.set(rand(0, 0.5), rand(0, 3), rand(0, 0.5));
+    b.group.add(r);
+  }
+}
+
+// called when every bomb from a drop has landed (or fizzled)
+function finishDrop() {
+  hideAllBombs();
+  if (stats.dropHit) stats.goodDrops++;
+  stats.dropHit = false;
+  if (stats.dropKills >= 2) {   // lots of buildings from one drop = COMBO!
+    const k = stats.dropKills, bonus = CONFIG.pointsCombo * k * (k - 1) / 2;
+    addPoints(bonus);
+    popText(`COMBO ×${k}! +${fmt(bonus)}`, '#ff4fa3');
+  }
+  stats.dropKills = 0;
+  if (buildings.every(b => b.destroyed)) return endLevel('win');
+  if (dropsLeft <= 0 && !tanks.some(t => !t.dead)) return endLevel('lose');
+  phase = 'busy';
+  clearTankShells();
+  fadeThen(() => {
+    if (dropsLeft <= 0) {   // one last pass over the city — and now the tanks can shoot at you!
+      plane.z = city.halfD + 120; clearEnemies(); spawnTimer = 1e9;
+      popText('Out of bombs! Dodge the tanks!', '#2b6be0');
+    }
+    weaponTier = 0;
+    makeHoops();
+    if (dropsLeft <= 0) { hoopGroup.clear(); hoops = []; }   // no bombs = no hoops
+    phase = 'fly';
+    cockpit.visible = true;
+    Sound.setEngine(true);
+  });
+}
+
+function endLevel(result, reason) {
+  state = result;
+  phase = 'busy';
+  const shot = reason === 'shot' || reason === 'tanks';
+  $('loseTitle').textContent = shot ? 'Shot down!' : 'Out of bombs!';
+  $('loseText').textContent = reason === 'tanks' ? 'The tanks of Doom Scrolls got you! Bust tanks with your bombs to stay safe.'
+    : shot ? 'The enemy planes got you! Drag to dodge their red bullets.' : 'Some buildings are still standing...';
+  clearTankShells();
+  cockpit.visible = !shot && cockpit.visible;
+  setTimeout(() => { if (state === result) clearEnemies(); }, shot ? 600 : 0);
+  Sound.setEngine(false);
+  // the end screens: the tanks shooting you down means... SWITCH SIDES!
+  $('winTitle').textContent = 'YOU WIN!'; $('winText').textContent = 'Doom Scrolls is all flat!';
+  $('nextBtn').textContent = 'Next Level ▶'; onNext = () => startLevel(level + 1);
+  if (result === 'win') {   // add up the bonuses
+    const earned = score - scoreAtLevelStart;
+    const saved = dropsLeft, acc = stats.drops ? stats.goodDrops / stats.drops : 0;
+    const par = CONFIG.speedParTime + (level - 1) * CONFIG.speedParPerLevel;
+    const allTanks = tanks.length > 0 && tanks.every(t => t.dead);
+    const rows = [['Points', earned], [`Level ${level} cleared`, CONFIG.bonusLevelClear * level]];
+    const fast = Math.max(0, Math.round(par - stats.time));
+    if (fast > 0) rows.push([`Speed bonus (${Math.round(stats.time)}s) ⚡`, fast * CONFIG.speedPoints]);
+    if (hearts > 0) rows.push([`Hearts ${'❤️'.repeat(hearts)}`, hearts * CONFIG.bonusPerHeart]);
+    if (stats.hurt === 0) rows.push(['No damage! 🛡️', CONFIG.bonusNoDamage]);
+    if (saved > 0) rows.push([`Drops saved 💣×${saved}`, saved * CONFIG.bonusPerDropSaved]);
+    if (acc > 0) rows.push([acc === 1 ? 'Every drop hit! 🎯' : `Aim: ${stats.goodDrops} of ${stats.drops} drops hit 🎯`, Math.round(acc * CONFIG.bonusAccuracy)]);
+    if (allTanks) rows.push(['Tank Buster! 🛡️', CONFIG.bonusAllTanks]);
+    score += rows.slice(1).reduce((a, r) => a + r[1], 0);
+    rows.push(['Level total', score - scoreAtLevelStart]);
+    showTally(rows);
+    const stars = 1 + (saved >= 1 ? 1 : 0) + (saved >= Math.ceil(maxDrops() * 0.3) && stats.hurt === 0 ? 1 : 0);
+    $('winStars').textContent = '⭐'.repeat(stars);
+  }
+  if (reason === 'tanks') {
+    $('loseTitle').textContent = 'Switch sides!';
+    $('loseText').textContent = 'The tanks shot you down! Now YOU drive the tanks and defend Doom Scrolls.';
+    $('retryBtn').textContent = 'Defend! 🛡️'; onRetry = () => startDefend(level);
+  } else { $('retryBtn').textContent = 'Try Again'; onRetry = retry(() => startLevel(level)); }
+  showEndScreen(result);
+}
+function showEndScreen(result) {
+  if (result === 'win') showScoreLines('winScore', 'winHS'); else showScoreLines('loseScore', 'loseHS');
+  setTimeout(() => {
+    $(result === 'win' ? 'winScreen' : 'loseScreen').classList.remove('hidden');
+    $('hud').classList.add('hidden');
+    if (result === 'win') Sound.win(); else Sound.lose();
+  }, 700);
+}
+
+// =====================================================================
+//  SWITCH SIDES!  Defend Doom Scrolls by driving the tanks.
+//  A bomber flies over and drops bombs through the hoops (just like you do!).
+//  Tap the bombs or the bomber to shoot them with your gold tank.
+// =====================================================================
+let bomber = null;
+const defend = { dropsMax: 0, dropsLeft: 0, keep: 0, droppedThisPass: false, fireCooldown: 0, ending: false, why: '' };
+let playerTank = null;
+
+// switch the buttons and words on screen between flying and driving
+function setMode(m) {
+  mode = m;
+  camera.fov = m === 'defend' ? defendFov() : 70; camera.updateProjectionMatrix();
+  document.body.classList.toggle('defend', m === 'defend');
+  for (const id of ['hudBombs', 'hudWeapon']) $(id).classList.toggle('hidden', m === 'defend');   // one row of words, so you can see the sky
+  $('driveBtns').classList.toggle('hidden', m !== 'defend');
+  $('dropLabel').textContent = m === 'defend' ? 'ENEMY DROPS' : 'DROPS';
+  drive.left = drive.right = false;
+  if (m !== 'defend' && bomber) { removeBomber(); }
+}
+
+// a wider view on tall (portrait) screens, so you can still see the bomber flying across
+function defendFov() { return clamp(64 * Math.sqrt(1.6 / camera.aspect), 64, 88); }   // bigger = zoomed out more
+function standingCount() { return buildings.filter(b => !b.destroyed).length; }
+
+function startDefend(lv) {
+  level = lv;
+  scoreAtLevelStart = score; resetStats();
+  setMode('defend');
+  particles.forEach(p => { scene.remove(p.obj); p.obj.material.dispose(); }); particles = [];
+  buildCity(lv);
+  makeHoops();
+  hideAllBombs();
+  group = null; fallingBombs = [];
+  weaponTier = 0;
+  clearEnemies();
+  spawnTanks();
+  // your tank: the gold one on the front road of the city (closest to you)
+  const road = Math.max(...city.roadZs);
+  playerTank = tanks[0];
+  Object.assign(playerTank, { player: true, axis: 'x', lane: road, pos: 0, lim: city.halfW - 4, dir: 1 });
+  playerTank.paint.color.setHex(0xffc400); playerTank.light.color.setHex(0xffe27a);
+  const you = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture(['YOU'], { w: 256, h: 128, font: 90, bg: '#fff8c4', border: '#1d1d2b', fg: '#e08a00' }), depthTest: false }));
+  you.scale.set(5, 2.5, 1); you.position.y = 7; you.name = 'you';
+  playerTank.group.add(you);
+  placeTank(playerTank);
+  for (const t of tanks) if (!t.player) t.fireEvery *= CONFIG.defendHelperSlowdown;
+
+  defend.dropsMax = defend.dropsLeft = CONFIG.defendBomberDrops + (lv - 1) * CONFIG.defendDropsPerLevel;
+  defend.keep = Math.ceil(buildings.length * CONFIG.defendKeep);
+  defend.droppedThisPass = false; defend.fireCooldown = 0; defend.ending = false; defend.why = ''; defend.lastHoops = defend.dropsLeft;
+  spawnBomber();
+
+  state = 'play'; phase = 'defend';
+  cockpit.visible = false;
+  ['titleScreen', 'winScreen', 'loseScreen', 'helpScreen', 'scoresScreen'].forEach(id => $(id).classList.add('hidden'));
+  $('hudScore').textContent = '⭐ ' + fmt(score);
+  $('hud').classList.remove('hidden');
+  Sound.setEngine(false);
+  buildDropIcons();
+  lastHUD = '';
+  camera.position.copy(defendCamPos());
+  lookTarget.copy(defendCamLook());
+  popText('DEFEND DOOM SCROLLS!', '#2b6be0');
+}
+
+// ---- the enemy bomber ----
+function spawnBomber() {
+  const L = level - 1;
+  const hp = CONFIG.defendBomberHealth + L * CONFIG.defendBomberHealthPerLevel;
+  const m = makeEnemyModel(0xe53935);
+  m.group.scale.setScalar(CONFIG.enemySize * 1.5);   // a big chunky bomber
+  bomber = Object.assign(m, { x: 0, y: CONFIG.planeAltitude, z: 0, hp, maxHp: hp, falling: false, fallTime: 0, flash: 0, speed: CONFIG.defendBomberSpeed });
+  bomber.barCanvas = document.createElement('canvas'); bomber.barCanvas.width = 128; bomber.barCanvas.height = 24;
+  bomber.barTex = new THREE.CanvasTexture(bomber.barCanvas);
+  bomber.bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: bomber.barTex, depthWrite: false }));
+  bomber.bar.scale.set(8, 1.5, 1); bomber.bar.position.y = 3.4;
+  bomber.group.add(bomber.bar);
+  drawHealthBar(bomber);
+  scene.add(bomber.group);
+  newBomberPass();
+}
+function newBomberPass() {   // it flies across the city from left to right
+  bomber.x = -city.halfW - 260;
+  bomber.z = rand(-city.halfD * 0.6, city.halfD * 0.2);
+  defend.droppedThisPass = false;
+}
+function removeBomber() {
+  if (!bomber) return;
+  scene.remove(bomber.group);
+  bomber.group.traverse(o => { if (o.material) o.material.dispose(); });
+  bomber.barTex.dispose();
+  bomber = null;
+}
+function hitBomber() {
+  bomber.hp = Math.max(0, bomber.hp - 1);
+  bomber.flash = 0.12;
+  drawHealthBar(bomber);
+  flash(bomber.x, bomber.y, bomber.z, 0xffffff, 3, 0.15);
+  Sound.tink();
+  addPoints(CONFIG.pointsBomberHit);
+  if (bomber.hp > 0) return;
+  addPoints(CONFIG.pointsBomberDown, { x: bomber.x, y: bomber.y + 3, z: bomber.z }, 16);
+  bomber.falling = true; bomber.bar.visible = false;
+  explosion(bomber.x, bomber.y, bomber.z, true);
+  wordSprite('BOMBER DOWN!', bomber.x, bomber.y + 8, bomber.z, 14);
+  Sound.boom(true); Sound.planeDown();
+  defend.why = 'bomber';
+}
+function updateBomber(dt) {
+  const b = bomber;
+  if (b.falling) {                     // spinning down with a smoke trail, then a big colourful boom
+    b.fallTime += dt;
+    b.y -= (10 + b.fallTime * 30) * dt; b.x += b.speed * 0.6 * dt;
+    b.group.rotation.set(0.6, Math.PI / 2, b.fallTime * 6);
+    if (Math.random() < dt * 25) smokePuff(b.x, b.y, b.z);
+    if (b.y < 2) { explosion(b.x, 2, b.z, true); removeBomber(); return; }
+  } else {
+    b.x += b.speed * dt;
+    b.group.rotation.set(0, Math.PI / 2, Math.sin(time * 1.3) * 0.12);
+    if (b.x > city.halfW + 160) newBomberPass();   // flew past: come around again
+  }
+  b.prop.rotation.z += dt * 40;
+  b.flash -= dt;
+  b.paint.emissive.setHex(b.flash > 0 ? 0xffffff : 0x000000);
+  b.group.position.set(b.x, b.y, b.z);
+}
+
+// ---- the bomber's bombs: they steer themselves through the hoops ----
+function bomberDrop() {
+  defend.dropsLeft--; defend.droppedThisPass = true;
+  buildDropIcons();
+  const standing = buildings.filter(b => !b.destroyed);
+  const goal = pickOne(standing);
+  group = { x: bomber.x + 4, z: bomber.z, y: CONFIG.planeAltitude - 5, count: CONFIG.bombsPerDrop, ai: true, vx: 0, vz: 0, goal, pick: null, pickRow: null };
+  weaponTier = 0; megaShown = false;
+  refreshTierLabels(0);
+  Sound.whoosh();
+  popText('Bombs coming! Shoot them!', '#e8331a');
+}
+function aiSteer(g, dt) {
+  const smart = clamp(CONFIG.defendBombSmarts + (level - 1) * 0.04, 0, 0.9);
+  const rows = rowHeights();
+  const nextRow = rows.find(y => y < g.y - 0.5);
+  let tx = g.goal.x, tz = g.goal.z;
+  if (g.goal.destroyed) { const s = buildings.filter(b => !b.destroyed); if (s.length) g.goal = pickOne(s); }
+  if (nextRow !== undefined) {
+    if (g.pickRow !== nextRow) {        // choose a hoop in the next layer that it can reach
+      g.pickRow = nextRow;
+      const reach = (g.y - nextRow) / fallSpeed(g) * CONFIG.bombSteerSpeed * 0.75;
+      const row = hoops.filter(h => !h.used && h.y === nextRow && Math.hypot(h.x - g.x, h.z - g.z) < reach);
+      const good = row.filter(h => h.good);
+      g.pick = Math.random() < smart && good.length ? pickOne(good) : (Math.random() < 0.5 && row.length ? pickOne(row) : null);
+    }
+    if (g.pick) { tx = g.pick.x; tz = g.pick.z; }
+  }
+  const dx = tx - g.x, dz = tz - g.z, d = Math.hypot(dx, dz) || 1;
+  const sp = Math.min(CONFIG.bombSteerSpeed * 0.8, d * 3);
+  g.vx = dx / d * sp; g.vz = dz / d * sp;
+  g.x += g.vx * dt; g.z += g.vz * dt;
+}
+function updateAIGroup(dt) {
+  const g = group;
+  aiSteer(g, dt);
+  const prevY = g.y;
+  g.y -= fallSpeed(g) * dt;
+  for (const h of hoops) {
+    if (!h.used && prevY > h.y && g.y <= h.y && Math.hypot(g.x - h.x, g.z - h.z) < CONFIG.hoopSize * 0.95) applyHoop(h);
+  }
+  const show = Math.min(g.count, bombPool.length);
+  bombPool.forEach((m, i) => {
+    m.visible = i < show;
+    if (!m.visible) return;
+    setWeaponLook(m, weaponTier);
+    const r = [1.25, 1.25, 3.2][weaponTier] * Math.sqrt(i), a = i * 2.39996;
+    m.position.set(g.x + Math.cos(a) * r, g.y + Math.sin(time * 5 + i) * 0.15, g.z + Math.sin(a) * r);
+    m.rotation.set(0, time * 1.5 + i, 0);
+  });
+  updateTargetRing(g);   // the red circle shows where the bombs will land
+  if (g.count <= 0) {
+    popText('You popped them all! 🎉', '#12a845');
+    Sound.good();
+    for (let i = 0; i < 8; i++) smokePuff(g.x + rand(-2, 2), g.y, g.z + rand(-2, 2));
+    hideAllBombs();
+    group = null;
+  } else if (g.y <= scatterHeight()) {
+    scatterGroup();
+  }
+}
+
+// ---- your gold tank ----
+function playerFire(sx, sy, aimRadius = CONFIG.defendAutoAim) {
+  if (defend.fireCooldown > 0 || !playerTank) return;
+  defend.fireCooldown = CONFIG.defendFireEvery;
+  const t = playerTank, speed = CONFIG.defendShellSpeed;
+  const from = new THREE.Vector3(t.x, 4.2, t.z);
+  // tapped near the bombs or the bomber? aim right at them (where they're going to be)
+  let target = null, best = aimRadius;
+  const onScreen = (x, y, z) => {
+    const v = new THREE.Vector3(x, y, z).project(camera);
+    return v.z > 1 ? Infinity : Math.hypot((v.x + 1) / 2 * window.innerWidth - sx, (1 - v.y) / 2 * window.innerHeight - sy);
+  };
+  if (group) { const d = onScreen(group.x, group.y, group.z); if (d < best) { best = d; target = leadOnGroup(t.x, t.z, speed); } }
+  if (bomber && !bomber.falling) {
+    const d = onScreen(bomber.x, bomber.y, bomber.z);
+    if (d < best) {
+      let T = 0;
+      for (let i = 0; i < 4; i++) T = Math.hypot(bomber.x + bomber.speed * T - t.x, bomber.y - from.y, bomber.z - t.z) / speed;
+      target = new THREE.Vector3(bomber.x + bomber.speed * T, bomber.y, bomber.z);
+    }
+  }
+  if (!target) {   // shoot towards where you tapped
+    raycaster.setFromCamera(new THREE.Vector2(sx / window.innerWidth * 2 - 1, -(sy / window.innerHeight) * 2 + 1), camera);
+    target = raycaster.ray.at(160, new THREE.Vector3());
+  }
+  aimTank(t, target);
+  const vel = target.clone().sub(from).normalize().multiplyScalar(speed);
+  const mesh = new THREE.Mesh(GEO.sphere, SHELL_MAT.gold);
+  mesh.scale.setScalar(0.65);
+  const glow = new THREE.Mesh(GEO.sphere, SHELL_MAT.goldGlow); glow.scale.setScalar(2); mesh.add(glow);
+  mesh.position.copy(from);
+  scene.add(mesh);
+  tankShells.push({ mesh, pos: from, vel, life: 4.5, aimAt: 'player' });
+  flash(from.x, from.y, from.z, 0xfff36b, 2.5, 0.15);
+  Sound.tankShot();
+}
+SHELL_MAT.gold = new THREE.MeshBasicMaterial({ color: 0xffd600 });
+SHELL_MAT.goldGlow = new THREE.MeshBasicMaterial({ color: 0xfff59d, transparent: true, opacity: 0.5, depthWrite: false });
+
+function updateDefend(dt) {
+  defend.fireCooldown -= dt;
+  // drive your tank
+  const t = playerTank;
+  const dir = (drive.right ? 1 : 0) - (drive.left ? 1 : 0);
+  if (dir) { t.pos = clamp(t.pos + dir * CONFIG.defendTankSpeed * dt, -t.lim, t.lim); t.dir = dir; }
+  placeTank(t);
+  if (group) aimTank(t, new THREE.Vector3(group.x, group.y, group.z));          // your gun follows the bombs...
+  else if (bomber && !bomber.falling) aimTank(t, new THREE.Vector3(bomber.x, bomber.y, bomber.z));   // ...or the bomber
+
+  if (bomber) updateBomber(dt);
+  // the bomber drops once each time it flies over the city
+  if (bomber && !bomber.falling && !defend.droppedThisPass && defend.dropsLeft > 0 && !group && fallingBombs.length === 0
+      && bomber.x > -city.halfW * 0.7 && bomber.x < city.halfW * 0.2) bomberDrop();
+
+  if (group) updateAIGroup(dt);
+  stepFallingBombs(dt);
+
+  // between drops: fresh hoops, and check who's winning
+  if (!group && fallingBombs.length === 0 && !defend.ending) {
+    if (defend.lastHoops !== defend.dropsLeft) { defend.lastHoops = defend.dropsLeft; weaponTier = 0; makeHoops(); }
+    if (standingCount() < defend.keep) endDefend('lose');
+    else if (defend.why === 'bomber' && !bomber) endDefend('win');
+    else if (defend.dropsLeft <= 0 && defend.why !== 'bomber') { defend.why = 'empty'; endDefend('win'); }
+  }
+
+  // camera: a lookout tower behind the city, so you can see the bomber, the hoops and your tank
+  const k = 1 - Math.exp(-3 * dt);
+  camera.position.lerp(defendCamPos(), k);
+  lookTarget.lerp(defendCamLook(), k);
+  camera.lookAt(lookTarget);
+  applyShake(dt);
+}
+
+function defendCamPos() { return new THREE.Vector3(playerTank.x * 0.4, 120, city.halfD + 95); }
+function defendCamLook() { return new THREE.Vector3(playerTank.x * 0.3, 0, city.halfD - 181); }
+
+function endDefend(result) {
+  defend.ending = true;
+  state = result; phase = 'busy';
+  clearTankShells();
+  hideAllBombs();
+  const standing = standingCount(), total = buildings.length;
+  if (result === 'win') {
+    $('winTitle').textContent = 'CITY SAVED!';
+    $('winText').textContent = defend.why === 'bomber'
+      ? `You shot down the bomber! ${standing} of ${total} buildings still standing.`
+      : `The bomber ran out of bombs! ${standing} of ${total} buildings still standing.`;
+    const pct = standing / total;
+    $('winStars').textContent = pct > 0.85 ? '⭐⭐⭐' : pct > 0.65 ? '⭐⭐' : '⭐';
+    const rows = [['Points', score - scoreAtLevelStart], ['City saved! 🏙️', CONFIG.bonusLevelClear * level],
+      [`Buildings standing 🏢×${standing}`, standing * CONFIG.bonusPerBuildingSaved]];
+    if (standing === total) rows.push(['Not one building lost! 🛡️', CONFIG.bonusNoDamage]);
+    score += rows.slice(1).reduce((a, r) => a + r[1], 0);
+    rows.push(['Level total', score - scoreAtLevelStart]);
+    showTally(rows);
+    $('nextBtn').textContent = `Fly to level ${level + 1} ✈️`;
+    onNext = () => startLevel(level + 1);   // saving the city counts as beating the level
+  } else {
+    $('loseTitle').textContent = 'Doom Scrolls fell!';
+    $('loseText').textContent = 'Too many buildings got knocked down. Tap the bombs to pop them before they land!';
+    $('retryBtn').textContent = 'Try Again';
+    onRetry = retry(() => startDefend(level));
+  }
+  showEndScreen(result);
+}
+
+function updateDefendHUD() {
+  const standing = standingCount();
+  const hint = state !== 'play' ? '' : group ? 'Tap the bombs to shoot them!' : 'Tap the bomber to shoot! Hold ◀ ▶ to drive.';
+  const key = ['D', level, group ? group.count : 0, weaponTier, standing, bomber ? bomber.hp : 0, defend.dropsLeft, hint, score].join('|');
+  if (key === lastHUD) return;
+  lastHUD = key;
+  const W = CONFIG.weapons[weaponTier];
+  $('hudLevel').textContent = `DEFEND! LEVEL ${level}`;
+  $('hudScore').textContent = '⭐ ' + fmt(score);
+  $('hudBombs').textContent = `BOMBS: ${group ? group.count : 0}`;
+  $('hudWeapon').textContent = `ENEMY: ${W.name.toUpperCase()} ${W.icon}`;
+  $('hudTanks').textContent = `CITY: ${standing} (keep ${defend.keep})`;
+  $('hudHearts').textContent = bomber && !bomber.falling ? `BOMBER ✈️ ${bomber.hp}` : 'BOMBER ✈️ 💥';
+  $('hint').textContent = hint;
+  $('count').textContent = group ? `${W.icon} × ${group.count}` : '';
+  $('dropBtn').classList.add('hidden');
+}
+
+// =====================================================================
+//  UPDATE  (runs every frame)
+// =====================================================================
+function update(dt) {
+  time += dt;
+  updateParticles(dt);
+
+  // propeller spin
+  propeller.rotation.z += dt * 40;
+  propBlur.material.opacity = 0.14 + Math.sin(time * 50) * 0.05;
+
+  // cars drive around the city
+  for (const c of cars) {
+    c.pos += c.dir * c.speed * dt;
+    const lim = c.axis === 'z' ? city.halfD : city.halfW;
+    if (c.pos > lim) c.pos = -lim; if (c.pos < -lim) c.pos = lim;
+    if (c.axis === 'z') c.mesh.position.set(c.lane, 0.2, c.pos); else c.mesh.position.set(c.pos, 0.2, c.lane);
+  }
+
+  // hoops bob up and down gently
+  for (const h of hoops) {
+    const bob = Math.sin(time * 1.6 + h.phase) * 0.5;
+    h.ring.position.y = h.y + bob; h.label.position.y = h.y + h.labelUp + bob;
+    if (h.flash > 0) { h.flash = Math.max(0, h.flash - dt * 2); h.ring.scale.setScalar(CONFIG.hoopSize * (1 + h.flash * 0.3)); }
+    // while riding the bombs, hide hoops that are above you (already passed)
+    const show = phase !== 'impact' && (!group || h.y < group.y - 1);
+    h.ring.visible = h.label.visible = show;
+  }
+
+  // buildings shrink smoothly as they get damaged; rubble smokes
+  for (const b of buildings) {
+    const target = b.destroyed ? 0 : 0.2 + 0.8 * b.hp / b.maxHp;
+    if (Math.abs(b.shown - target) > 0.001) { b.shown += (target - b.shown) * Math.min(1, dt * 6); placeRoof(b); }
+    if (b.destroyed && Math.random() < dt * 1.2) smokePuff(b.x + rand(-3, 3), 2, b.z + rand(-3, 3));
+  }
+
+  if (state === 'title') { titleCamera(dt); return; }
+  if (state === 'play') stats.time += dt;
+  if (state === 'win' && (fireworkTimer -= dt) < 0) {
+    fireworkTimer = 0.5;
+    explosion(rand(-city.halfW, city.halfW), rand(40, 70), rand(-city.halfD, city.halfD), false);
+  }
+  if (state !== 'play' && phase === 'busy' && !group && fallingBombs.length === 0) {
+    if (bomber) updateBomber(dt);   // let a shot-down bomber finish falling
+    endCamera(dt); return;
+  }
+
+  if (phase === 'fly' || phase === 'busy' && !group && fallingBombs.length === 0 && cockpit.visible) updateFlying(dt);
+  if (phase === 'bomb') updateBombGroup(dt);
+  if (phase === 'impact') updateImpact(dt);
+  if (phase === 'defend') updateDefend(dt);
+  if (state === 'play') updateTanks(dt);
+  updateHUD();
+}
+
+function updateFlying(dt) {
+  hurtTimer -= dt; fireCooldown -= dt;
+  if (phase === 'fly') {
+    const prevZ = plane.z;
+    plane.z -= CONFIG.planeSpeed * dt;
+    updateEnemies(dt, prevZ);
+    plane.x += (plane.targetX - plane.x) * Math.min(1, dt * 2);
+    // flown past the city? loop around for another go
+    if (plane.z < -city.halfD - 110) {
+      if (dropsLeft <= 0) return endLevel('lose');   // flew past with no bombs left
+      phase = 'busy';
+      fadeThen(() => { plane.z = city.halfD + 190; clearEnemies(); spawnTimer = 1.5; phase = 'fly'; popText('Coming around again!', '#2f7bff'); });
+    }
+  }
+  const bank = clamp((plane.targetX - plane.x) * 0.02, -0.45, 0.45);
+  camera.position.set(plane.x, CONFIG.planeAltitude + Math.sin(time * 2) * 0.4, plane.z);
+  camera.rotation.set(-0.12, 0, -bank);
+  applyShake(dt);
+}
+
+function fallSpeed(g) {
+  return g.y < lastRowY() - 1 ? CONFIG.aimFallSpeed : CONFIG.bombFallSpeed;
+}
+function updateBombGroup(dt) {
+  const g = group;
+  // steering: hold/tap where you want the bombs to go
+  if (pointer.down) computeSteerFromPointer();
+  steer.hold -= dt;
+  if (!pointer.down && steer.hold <= 0 && !keys.left && !keys.right && !keys.up && !keys.down) { steer.x = 0; steer.z = 0; }
+  if (keys.left || keys.right || keys.up || keys.down) {
+    steer.x = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    steer.z = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+  }
+  g.x = clamp(g.x + steer.x * CONFIG.bombSteerSpeed * dt, -city.halfW - 30, city.halfW + 30);
+  g.z = clamp(g.z + steer.z * CONFIG.bombSteerSpeed * dt, -city.halfD - 30, city.halfD + 30);
+
+  const prevY = g.y;
+  g.y -= fallSpeed(g) * dt;
+  for (const h of hoops) {
+    if (!h.used && prevY > h.y && g.y <= h.y && Math.hypot(g.x - h.x, g.z - h.z) < CONFIG.hoopSize * 0.95) applyHoop(h);
+  }
+
+  // place the bomb models in a little bunch
+  const show = Math.min(g.count, bombPool.length);
+  bombPool.forEach((m, i) => {
+    m.visible = i < show;
+    if (!m.visible) return;
+    setWeaponLook(m, weaponTier);
+    const r = [1.25, 1.25, 3.2][weaponTier] * Math.sqrt(i), a = i * 2.39996;
+    m.position.set(g.x + Math.cos(a) * r, g.y + Math.sin(time * 5 + i) * 0.15, g.z + Math.sin(a) * r);
+    const fl = m.children[1].getObjectByName('flame');
+    if (fl) fl.scale.set(1, 0.8 + Math.random() * 0.5, 1);
+    m.rotation.set(steer.z * 0.25, time * 1.5 + i, -steer.x * 0.25);
+  });
+
+  g.overBuilding = updateTargetRing(g);
+  g.pastHoops = g.y < lastRowY() - 1;
+
+  // camera rides just above the bombs, looking down
+  const k = 1 - Math.exp(-8 * dt);
+  camera.position.lerp(new THREE.Vector3(g.x, g.y + 12, g.z + 4), k);
+  lookTarget.lerp(new THREE.Vector3(g.x, g.y - 30, g.z - 8), k);
+  camera.lookAt(lookTarget);
+
+  if (g.count <= 0) {
+    popText('Fizzle! No bombs!', '#777');
+    Sound.fizzle();
+    for (let i = 0; i < 8; i++) smokePuff(g.x + rand(-2, 2), g.y, g.z + rand(-2, 2));
+    hideAllBombs();
+    group = null;
+    impactCenter.set(g.x, 0, g.z);
+    phase = 'impact'; impactTimer = 0;
+  } else if (g.y <= scatterHeight()) {
+    scatterGroup();
+  }
+}
+
+function stepFallingBombs(dt) {
+  for (const b of fallingBombs) {
+    b.vy += CONFIG.bombGravity * (b.tier === 1 ? 1.8 : 1) * dt;   // missiles zoom down faster
+    b.y -= b.vy * dt;
+    b.x += (b.tx - b.x) * Math.min(1, dt * 4);
+    b.z += (b.tz - b.z) * Math.min(1, dt * 4);
+    const under = buildingAt(b.x, b.z, 0)[0];
+    const landY = under ? buildingTop(under) : 0.8;
+    b.mesh.position.set(b.x, b.y, b.z);
+    if (b.y <= landY) { b.done = true; b.mesh.visible = false; bombLands(b, landY); }
+  }
+  fallingBombs = fallingBombs.filter(b => !b.done);
+}
+function updateImpact(dt) {
+  stepFallingBombs(dt);
+
+  // camera swings back to watch the bombs land
+  const k = 1 - Math.exp(-3 * dt);
+  camera.position.lerp(new THREE.Vector3(impactCenter.x, impactHeight, impactCenter.z + impactHeight * 0.68), k);
+  lookTarget.lerp(new THREE.Vector3(impactCenter.x, 0, impactCenter.z - 2), k);
+  camera.lookAt(lookTarget);
+  applyShake(dt);
+
+  if (fallingBombs.length === 0) {
+    impactTimer += dt;
+    if (impactTimer > 1.4) finishDrop();
+  }
+}
+
+function applyShake(dt) {
+  if (shake > 0) {
+    camera.position.x += rand(-shake, shake); camera.position.y += rand(-shake, shake);
+    shake = Math.max(0, shake - dt * 3);
+  }
+}
+
+let titleAngle = 0;
+function titleCamera(dt) {
+  titleAngle += dt * 0.12;
+  camera.position.set(Math.sin(titleAngle) * 170, 80, Math.cos(titleAngle) * 170);
+  camera.lookAt(0, 8, 0);
+}
+function endCamera(dt) {
+  titleAngle += dt * 0.15;
+  const k = 1 - Math.exp(-2 * dt);
+  camera.position.lerp(new THREE.Vector3(Math.sin(titleAngle) * 150, 75, Math.cos(titleAngle) * 150), k);
+  lookTarget.lerp(new THREE.Vector3(0, 6, 0), k);
+  camera.lookAt(lookTarget);
+}
+
+// =====================================================================
+//  HUD (the words and buttons on top of the game)
+// =====================================================================
+function buildDropIcons() {
+  if (mode === 'defend') {   // the bomber's bombs: grey ones are used up
+    $('dropIcons').innerHTML = Array.from({ length: defend.dropsMax }, (_, i) => `<span class="${i < defend.dropsLeft ? '' : 'used'}">💣</span>`).join('');
+    return;
+  }
+  $('dropIcons').innerHTML = Array.from({ length: maxDrops() }, (_, i) =>
+    `<span class="${i < dropsLeft ? '' : 'used'}">💣</span>`).join('');
+}
+let lastHUD = '';
+function updateHUD() {
+  if (mode === 'defend') return updateDefendHUD();
+  const bombsNow = group ? group.count : fallingBombs.length || (dropsLeft > 0 ? CONFIG.bombsPerDrop : 0);
+  let hint = '';
+  if (state === 'play') {
+    if (phase === 'fly') hint = dropsLeft <= 0 ? 'Out of bombs! Dodge the green tank shells!'
+      : inDropRange() ? 'Over Doom Scrolls — press DROP!'
+      : enemies.some(e => !e.falling) ? 'Tap enemy planes to shoot! Drag to dodge!' : 'Drag left or right to steer the plane';
+    if (phase === 'bomb') hint = group && group.pastHoops
+      ? (group.overBuilding ? 'Bombs away! Right on target!' : 'Steer onto a building — aim the circle!')
+      : 'Tap or hold where you want the bombs to go!';
+  }
+  const tanksLeft = tanks.filter(t => !t.dead).length;
+  const key = [level, bombsNow, hint, phase, canDrop(), weaponTier, hearts, tanksLeft, score].join('|');
+  if (key === lastHUD) return;
+  lastHUD = key;
+  $('hudLevel').textContent = `LEVEL ${level}`;
+  $('hudScore').textContent = '⭐ ' + fmt(score);
+  $('hudBombs').textContent = `BOMBS: ${bombsNow}`;
+  const W = CONFIG.weapons[weaponTier];
+  $('hudWeapon').textContent = `WEAPON: ${W.name.toUpperCase()} ${W.icon}`;
+  $('hint').textContent = hint;
+  $('hudTanks').textContent = `TANKS: ${tanksLeft}`;
+  $('hudHearts').innerHTML = Array.from({ length: CONFIG.planeHealth }, (_, i) => i < hearts ? '❤️' : '🤍').join('');
+  $('count').textContent = group ? `${W.icon} × ${group.count}` : '';
+  const btn = $('dropBtn');
+  btn.classList.toggle('hidden', phase === 'bomb' || phase === 'impact');
+  btn.classList.toggle('ready', canDrop());
+  btn.classList.toggle('off', !canDrop());
+}
+
+// =====================================================================
+//  INPUT  (tap / drag / hold — and keyboard for grown-ups)
+// =====================================================================
+const keys = { left: false, right: false, up: false, down: false };
+
+function computeSteerFromPointer() {
+  if (!group) return;
+  const v = new THREE.Vector3(group.x, group.y, group.z).project(camera);
+  const sx = (v.x + 1) / 2 * window.innerWidth, sy = (1 - v.y) / 2 * window.innerHeight;
+  const dx = pointer.x - sx, dy = pointer.y - sy, len = Math.hypot(dx, dy);
+  if (len < 12) { steer.x = steer.z = 0; return; }
+  const strength = clamp(len / (Math.min(window.innerWidth, window.innerHeight) * 0.2), 0.35, 1);
+  steer.x = dx / len * strength; steer.z = dy / len * strength;
+}
+
+const cv = renderer.domElement;
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  Sound.init();
+  pointer.down = true; pointer.x = pointer.lastX = e.clientX; pointer.y = e.clientY;
+  if (phase === 'bomb') { computeSteerFromPointer(); steer.hold = 0.35; }
+  if (state === 'play' && phase === 'fly') firePistol(e.clientX, e.clientY);
+  if (state === 'play' && phase === 'defend') playerFire(e.clientX, e.clientY);
+});
+window.addEventListener('pointermove', e => {
+  if (!pointer.down) return;
+  pointer.x = e.clientX; pointer.y = e.clientY;
+  if (state === 'play' && phase === 'fly') {
+    const lim = city.halfW + 60;
+    plane.targetX = clamp(plane.targetX + (e.clientX - pointer.lastX) / window.innerWidth * CONFIG.planeSteer, -lim, lim);
+  }
+  pointer.lastX = e.clientX;
+});
+window.addEventListener('pointerup', () => { pointer.down = false; });
+window.addEventListener('pointercancel', () => { pointer.down = false; });
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+$('dropBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); Sound.init(); dropBombs(); });
+$('soundBtn').addEventListener('pointerdown', e => {
+  e.preventDefault(); e.stopPropagation(); Sound.init();
+  Sound.on = !Sound.on; $('soundBtn').textContent = Sound.on ? '🔊' : '🔇';
+  Sound.setEngine(Sound.on && state === 'play' && phase === 'fly'); Sound.click();
+});
+$('playBtn').addEventListener('click', () => { Sound.init(); Sound.click(); newRun(); startLevel(1); });
+$('scoresBtn').addEventListener('click', () => { Sound.init(); Sound.click(); showScoresScreen(); });
+$('scoresClose').addEventListener('click', () => { Sound.click(); $('scoresScreen').classList.add('hidden'); });
+$('winMenu').addEventListener('click', () => { Sound.click(); goToMenu(); });
+$('loseMenu').addEventListener('click', () => { Sound.click(); goToMenu(); });
+$('helpBtn').addEventListener('click', () => { Sound.init(); Sound.click(); $('helpScreen').classList.remove('hidden'); $('helpScreen').querySelector('.helpbody').scrollTop = 0; });
+$('helpClose').addEventListener('click', () => { Sound.click(); $('helpScreen').classList.add('hidden'); });
+$('tankBtn').addEventListener('click', () => { Sound.init(); Sound.click(); newRun(); startDefend(1); });   // jump straight into defending Doom Scrolls
+$('nextBtn').addEventListener('click', () => { Sound.click(); onNext(); });
+$('retryBtn').addEventListener('click', () => { Sound.click(); onRetry(); });
+
+const KEYMAP = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;   // typing a name for the high scores
+  Sound.init();
+  if (KEYMAP[e.code]) {
+    e.preventDefault();
+    keys[KEYMAP[e.code]] = true;
+    if (state === 'play' && phase === 'defend') { if (e.code === 'ArrowLeft') drive.left = true; if (e.code === 'ArrowRight') drive.right = true; }
+    if (state === 'play' && phase === 'fly') {
+      const lim = city.halfW + 60;
+      if (e.code === 'ArrowLeft') plane.targetX = clamp(plane.targetX - 12, -lim, lim);
+      if (e.code === 'ArrowRight') plane.targetX = clamp(plane.targetX + 12, -lim, lim);
+    }
+  }
+  if ((e.code === 'KeyX' || e.code === 'KeyF') && state === 'play' && phase === 'fly') {
+    firePistol(window.innerWidth / 2, window.innerHeight * 0.45, 2000);   // keyboard: shoot the nearest enemy
+  }
+  const panel = ['helpScreen', 'scoresScreen'].find(id => !$(id).classList.contains('hidden'));
+  if (e.code === 'Escape' && panel) { $(panel).classList.add('hidden'); return; }
+  if (e.code === 'Space' || e.code === 'Enter') {
+    e.preventDefault();
+    if (panel) $(panel).classList.add('hidden');   // close the help / high scores first
+    else if (state === 'title') { Sound.click(); newRun(); startLevel(1); }
+    else if (state === 'win' && !$('winScreen').classList.contains('hidden')) onNext();
+    else if (state === 'lose' && !$('loseScreen').classList.contains('hidden')) onRetry();
+    else if (mode === 'defend') playerFire(window.innerWidth / 2, window.innerHeight * 0.4, 5000);
+    else dropBombs();
+  }
+});
+window.addEventListener('keyup', e => {
+  if (KEYMAP[e.code]) keys[KEYMAP[e.code]] = false;
+  if (e.code === 'ArrowLeft') drive.left = false;
+  if (e.code === 'ArrowRight') drive.right = false;
+});
+// hold the ◀ ▶ buttons to drive your tank
+const drive = { left: false, right: false };
+for (const [id, side] of [['driveL', 'left'], ['driveR', 'right']]) {
+  const b = $(id);
+  const on = e => { e.preventDefault(); e.stopPropagation(); Sound.init(); drive[side] = true; b.classList.add('held'); };
+  const off = () => { drive[side] = false; b.classList.remove('held'); };
+  b.addEventListener('pointerdown', on);
+  b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
+}
+
+// =====================================================================
+//  START!
+// =====================================================================
+// rainbow bouncy title letters
+const LOGO_COLORS = ['#ff1744', '#ff9100', '#ffea00', '#00e676', '#00b0ff', '#d500f9'];
+$('logo').innerHTML = [...'Bomb Dropping'].map((ch, i) => ch === ' ' ? '&nbsp;' :
+  `<span style="color:${LOGO_COLORS[i % LOGO_COLORS.length]};animation-delay:${i * 0.08}s">${ch}</span>`).join('');
+
+buildCity(1);
+cockpit.visible = false;
+updateBestLine();
+
+let last = performance.now();
+function loop(now) {
+  const raw = (now - last) / 1000;
+  const dt = Math.min(0.05, raw);
+  last = now;
+  if (state === 'play' && !document.hidden && raw < 0.5 && CONFIG.graphics === 'auto') Quality.watch(raw);
+  update(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// switch to another app or tab: hush the sounds; come back: carry on
+document.addEventListener('visibilitychange', () => {
+  if (!Sound.ctx) return;
+  if (document.hidden) Sound.ctx.suspend(); else if (Sound.on) Sound.ctx.resume();
+});
+</script>
+<script>
+// save the game on this device so it works offline (only on the website, not when opened as a file)
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost'))
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
